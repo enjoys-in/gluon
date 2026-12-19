@@ -22,7 +22,7 @@ func TestEnableIgnoresWhatCannotBeEnabled(t *testing.T) {
 		c.C(`A001 ENABLE X-GOOD-IDEA`).S(`* ENABLED`).OK(`A001`)
 		c.C(`A002 ENABLE IDLE ESEARCH`).S(`* ENABLED`).OK(`A002`)
 
-		c.C(`A003 enable x-good-idea utf8=accept QRESYNC`).S(`* ENABLED UTF8=ACCEPT`).OK(`A003`)
+		c.C(`A003 enable x-good-idea utf8=accept SORT`).S(`* ENABLED UTF8=ACCEPT`).OK(`A003`)
 	})
 }
 

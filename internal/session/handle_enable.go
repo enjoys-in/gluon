@@ -17,7 +17,7 @@ var (
 	ErrCharsetWithUTF8        = errors.New("a charset cannot be given once UTF8=ACCEPT is enabled")
 )
 
-// handleEnable enables the capabilities that have to be asked for (RFC 5161): UTF8=ACCEPT, UIDONLY and CONDSTORE. As the RFC
+// handleEnable enables the capabilities that have to be asked for (RFC 5161): UTF8=ACCEPT, UIDONLY, CONDSTORE and QRESYNC. As the RFC
 // asks, other names are ignored and the response lists what this command enabled.
 func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enable, ch chan response.Response) error {
 	var enabled []imap.Capability
@@ -33,12 +33,42 @@ func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enabl
 			s.uidOnly.Store(true)
 
 			enabled = append(enabled, imap.UIDOnly)
-
-		case strings.EqualFold(capability, string(imap.CONDSTORE)) && s.condStoreAvailable && s.state.EnableCondStore():
-			enabled = append(enabled, imap.CONDSTORE)
-
-			sendSelectedHighestModSeq(s, ch)
 		}
+	}
+
+	// condStoreNew is true if CONDSTORE was enabled by this command, no matter by which capability.
+	var condStoreNew bool
+
+	// QRESYNC implies CONDSTORE. Both are reported if the client asked for both, no matter in which order, so that
+	// ENABLE QRESYNC CONDSTORE and ENABLE CONDSTORE QRESYNC lead to the same state (RFC 7162 section 3.2.3).
+	requested := make(map[imap.Capability]struct{}, len(cmd.Capabilities))
+
+	for _, name := range cmd.Capabilities {
+		requested[imap.Capability(strings.ToUpper(name))] = struct{}{}
+	}
+
+	if _, ok := requested[imap.QRESYNC]; ok && s.qresyncAvailable {
+		if s.state.EnableCondStore() {
+			condStoreNew = true
+		}
+
+		if s.state.EnableQResync() {
+			enabled = append(enabled, imap.QRESYNC)
+		}
+	}
+
+	if _, ok := requested[imap.CONDSTORE]; ok && s.condStoreAvailable {
+		if s.state.EnableCondStore() {
+			condStoreNew = true
+		}
+
+		if condStoreNew {
+			enabled = append(enabled, imap.CONDSTORE)
+		}
+	}
+
+	if condStoreNew {
+		sendSelectedHighestModSeq(s, ch)
 	}
 
 	ch <- response.Enabled(enabled...)

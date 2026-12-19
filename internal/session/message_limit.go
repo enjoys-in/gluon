@@ -57,3 +57,17 @@ func withItem(items []response.Item, item response.Item) []response.Item {
 
 	return append(items, item)
 }
+
+// withLimitItem puts the LIMIT response code into the tagged OK. A tagged OK carries one response code, so other items
+// such as HIGHESTMODSEQ then go out in an untagged OK.
+func withLimitItem(items []response.Item, limit response.Item, ch chan response.Response) []response.Item {
+	if limit == nil {
+		return items
+	}
+
+	for _, item := range items {
+		ch <- response.Ok().WithItems(item)
+	}
+
+	return []response.Item{limit}
+}

@@ -120,6 +120,9 @@ type Session struct {
 	// condStoreAvailable is true if CONDSTORE (RFC 7162) is offered to the client. ENABLE is always offered.
 	condStoreAvailable bool
 
+	// qresyncAvailable is true if QRESYNC (RFC 7162) is offered to the client. It requires CONDSTORE.
+	qresyncAvailable bool
+
 	closeOnce sync.Once
 }
 
@@ -149,6 +152,11 @@ func New(
 		caps = append(caps, imap.CONDSTORE)
 	}
 
+	qresyncAvailable := condStoreAvailable && !featureFlagProvider.GetFlagValue(unleash.CapabilityKillSwitchMap[string(imap.QRESYNC)])
+	if qresyncAvailable {
+		caps = append(caps, imap.QRESYNC)
+	}
+
 	if !disableIMAPAuthenticate {
 		caps = append(caps, imap.AUTHPLAIN, imap.SASLIR)
 	}
@@ -170,6 +178,7 @@ func New(
 		log:                     logrus.WithField("pkg", "gluon/session").WithField("session", sessionID),
 		featureFlagProvider:     featureFlagProvider,
 		condStoreAvailable:      condStoreAvailable,
+		qresyncAvailable:        qresyncAvailable,
 	}
 }
 
