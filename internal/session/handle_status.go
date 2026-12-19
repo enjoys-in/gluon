@@ -81,6 +81,9 @@ func (s *Session) statusItems(
 
 		case command.StatusAttributeMailboxID:
 			items = append(items, response.ItemMailboxID(status.MailboxID))
+
+		case command.StatusAttributeHighestModSeq:
+			return nil, ErrNotImplemented
 		}
 	}
 

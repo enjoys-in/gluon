@@ -45,6 +45,8 @@ const (
 	UTF8Accept       Capability = `UTF8=ACCEPT`
 	MessageLimit     Capability = `MESSAGELIMIT`
 	UIDOnly          Capability = `UIDONLY`
+	CONDSTORE        Capability = `CONDSTORE`
+	QRESYNC          Capability = `QRESYNC`
 )
 
 func IsCapabilityAvailableBeforeAuth(c Capability) bool {
@@ -52,7 +54,7 @@ func IsCapabilityAvailableBeforeAuth(c Capability) bool {
 	case IMAP4rev1, StartTLS, LoginDisabled, IDLE, ID, AUTHPLAIN, LiteralPlus, SASLIR, AUTHOAuthBearer, AUTHXOAuth2:
 		return true
 	case UNSELECT, UIDPLUS, MOVE, QUOTA, SORT, ThreadReferences, NAMESPACE,
-		CHILDREN, SpecialUse, ListExtended, ListStatus, ESEARCH, UNAUTHENTICATE, StatusSize, WITHIN, ESORT, SortDisplay, SEARCHRES, CreateSpecialUse, MULTIAPPEND, UIDBatches, PREVIEW, OBJECTID, QUOTASET, ACL, ACLNewRights, METADATA, BINARY, ENABLE, UTF8Accept, UIDOnly:
+		CHILDREN, SpecialUse, ListExtended, ListStatus, ESEARCH, UNAUTHENTICATE, StatusSize, WITHIN, ESORT, SortDisplay, SEARCHRES, CreateSpecialUse, MULTIAPPEND, UIDBatches, PREVIEW, OBJECTID, QUOTASET, ACL, ACLNewRights, METADATA, BINARY, ENABLE, UTF8Accept, UIDOnly, CONDSTORE, QRESYNC:
 		return false
 	}
 

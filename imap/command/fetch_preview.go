@@ -47,3 +47,35 @@ func parseFetchAttributeModifiers(p *rfcparser.Parser, attribute FetchAttribute)
 
 	return p.Consume(rfcparser.TokenTypeRParen, "expected ) for preview modifiers end")
 }
+
+// parseLonePreviewModifiers tells "PREVIEW (LAZY)" from "PREVIEW (CHANGEDSINCE n)": both put a list after a lone attribute.
+func parseLonePreviewModifiers(p *rfcparser.Parser, preview *FetchAttributePreview, fetch *Fetch) error {
+	if ok, err := p.Matches(rfcparser.TokenTypeSP); err != nil || !ok {
+		return err
+	}
+
+	if err := p.Consume(rfcparser.TokenTypeLParen, "expected ( for modifiers start"); err != nil {
+		return err
+	}
+
+	name, err := parseFetchAttributeName(p)
+	if err != nil {
+		return err
+	}
+
+	if name.Value != "lazy" {
+		return parseFetchModifierList(p, fetch, name)
+	}
+
+	preview.Lazy = true
+
+	if err := p.Consume(rfcparser.TokenTypeRParen, "expected ) for preview modifiers end"); err != nil {
+		return err
+	}
+
+	if ok, err := p.Matches(rfcparser.TokenTypeSP); err != nil || !ok {
+		return err
+	}
+
+	return parseFetchModifiers(p, fetch)
+}
