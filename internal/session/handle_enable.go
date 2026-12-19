@@ -17,7 +17,7 @@ var (
 	ErrCharsetWithUTF8        = errors.New("a charset cannot be given once UTF8=ACCEPT is enabled")
 )
 
-// handleEnable enables the capabilities that have to be asked for (RFC 5161): UTF8=ACCEPT and UIDONLY. As the RFC
+// handleEnable enables the capabilities that have to be asked for (RFC 5161): UTF8=ACCEPT, UIDONLY and CONDSTORE. As the RFC
 // asks, other names are ignored and the response lists what this command enabled.
 func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enable, ch chan response.Response) error {
 	var enabled []imap.Capability
@@ -33,6 +33,11 @@ func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enabl
 			s.uidOnly.Store(true)
 
 			enabled = append(enabled, imap.UIDOnly)
+
+		case strings.EqualFold(capability, string(imap.CONDSTORE)) && s.condStoreAvailable && s.state.EnableCondStore():
+			enabled = append(enabled, imap.CONDSTORE)
+
+			sendSelectedHighestModSeq(s, ch)
 		}
 	}
 

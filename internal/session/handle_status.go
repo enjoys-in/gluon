@@ -13,6 +13,18 @@ func (s *Session) handleStatus(ctx context.Context, tag string, cmd *command.Sta
 	profiling.Start(ctx, profiling.CmdTypeStatus)
 	defer profiling.Stop(ctx, profiling.CmdTypeStatus)
 
+	for _, att := range cmd.Attributes {
+		if att != command.StatusAttributeHighestModSeq {
+			continue
+		}
+
+		if err := s.enableCondStore(ch); err != nil {
+			return response.Bad(tag).WithError(err)
+		}
+
+		break
+	}
+
 	nameUTF8, err := s.decodeMailboxName(cmd.Mailbox)
 	if err != nil {
 		return err
@@ -83,7 +95,7 @@ func (s *Session) statusItems(
 			items = append(items, response.ItemMailboxID(status.MailboxID))
 
 		case command.StatusAttributeHighestModSeq:
-			return nil, ErrNotImplemented
+			items = append(items, highestModSeqItem(status.HighestModSeq))
 		}
 	}
 

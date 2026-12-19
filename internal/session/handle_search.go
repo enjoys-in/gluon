@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/imap/command"
 	"github.com/ProtonMail/gluon/internal/contexts"
 	"github.com/ProtonMail/gluon/internal/response"
@@ -40,12 +41,24 @@ func (s *Session) handleSearch(ctx context.Context, tag string, cmd *command.Sea
 		decoder = encoding.Nop.NewDecoder()
 	}
 
-	seq, limit, err := s.search(ctx, cmd, mailbox, decoder)
+	usesModSeq := searchKeysUseModSeq(cmd.Keys)
+
+	if usesModSeq {
+		if err := s.enableCondStore(ch); err != nil {
+			return response.Bad(tag).WithError(err), nil
+		}
+	}
+
+	seq, modSeq, limit, err := s.search(ctx, cmd, mailbox, decoder)
 	if err != nil {
 		return nil, err
 	}
 
-	if res := newSearchResponse(ctx, tag, cmd, seq); res != nil {
+	if !usesModSeq {
+		modSeq = 0
+	}
+
+	if res := newSearchResponse(ctx, tag, cmd, seq, modSeq); res != nil {
 		select {
 		case ch <- res:
 
@@ -65,8 +78,8 @@ func (s *Session) handleSearch(ctx context.Context, tag string, cmd *command.Sea
 		WithMessage(okMessage(ctx)), nil
 }
 
-func (s *Session) search(ctx context.Context, cmd *command.Search, mailbox *state.Mailbox, decoder *encoding.Decoder) ([]uint32, response.Item, error) {
-	seq, err := searchMessages(ctx, cmd, mailbox, decoder)
+func (s *Session) search(ctx context.Context, cmd *command.Search, mailbox *state.Mailbox, decoder *encoding.Decoder) ([]uint32, imap.ModSeq, response.Item, error) {
+	seq, modSeq, err := searchMessages(ctx, cmd, mailbox, decoder)
 
 	// RFC 9738: what the search found is cut to the message limit, and so is what "$" stands for.
 	var limit response.Item
@@ -79,12 +92,15 @@ func (s *Session) search(ctx context.Context, cmd *command.Search, mailbox *stat
 		mailbox.SaveSearchResult(ctx, searchResultToSave(cmd.Return, seq))
 	}
 
-	return seq, limit, err
+	return seq, modSeq, limit, err
 }
 
-func searchMessages(ctx context.Context, cmd *command.Search, mailbox *state.Mailbox, decoder *encoding.Decoder) ([]uint32, error) {
-	if seq, ok, err := mailbox.SearchWithConnector(ctx, cmd.Keys, decoder); err != nil || ok {
-		return seq, err
+// searchMessages leaves a search by mod-sequence to Gluon: the connector does not know the mod-sequences.
+func searchMessages(ctx context.Context, cmd *command.Search, mailbox *state.Mailbox, decoder *encoding.Decoder) ([]uint32, imap.ModSeq, error) {
+	if !searchKeysUseModSeq(cmd.Keys) {
+		if seq, ok, err := mailbox.SearchWithConnector(ctx, cmd.Keys, decoder); err != nil || ok {
+			return seq, 0, err
+		}
 	}
 
 	return mailbox.Search(ctx, cmd.Keys, decoder)
@@ -114,9 +130,9 @@ func searchResultToSave(opts []command.SearchReturnOption, seq []uint32) []uint3
 	}
 }
 
-func newSearchResponse(ctx context.Context, tag string, cmd *command.Search, seq []uint32) response.Response {
+func newSearchResponse(ctx context.Context, tag string, cmd *command.Search, seq []uint32, modSeq imap.ModSeq) response.Response {
 	if len(cmd.Return) == 0 {
-		return response.Search(seq...)
+		return response.Search(seq...).WithModSeq(modSeq)
 	}
 
 	// RFC 5182 SEARCHRES Extension: SAVE on its own sends no search result.
@@ -125,7 +141,7 @@ func newSearchResponse(ctx context.Context, tag string, cmd *command.Search, seq
 	}
 
 	// RFC4731 ESEARCH Extension
-	return withSearchReturnOptions(response.ESearch(tag, contexts.IsUID(ctx), seq...), cmd.Return)
+	return withSearchReturnOptions(response.ESearch(tag, contexts.IsUID(ctx), seq...), cmd.Return).WithModSeq(modSeq)
 }
 
 func withSearchReturnOptions[T interface {

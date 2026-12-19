@@ -18,6 +18,8 @@ type MailboxStatus struct {
 	UIDValidity imap.UID
 	Size        int
 	MailboxID   string
+
+	HighestModSeq imap.ModSeq
 }
 
 // MailboxStatus counts with queries instead of loading the mailbox's messages. It returns false for the selected
@@ -57,6 +59,9 @@ func (state *State) MailboxStatus(ctx context.Context, name string, attributes [
 			case command.StatusAttributeSize:
 				status.Size, err = client.GetMailboxSize(ctx, mbox.ID)
 
+			case command.StatusAttributeHighestModSeq:
+				status.HighestModSeq, err = client.GetMailboxHighestModSeq(ctx, mbox.ID)
+
 			case command.StatusAttributeUIDValidity:
 			}
 
@@ -94,6 +99,12 @@ func (m *Mailbox) Status(ctx context.Context, attributes []command.StatusAttribu
 		if status.Size, err = stateDBReadResult(ctx, m.state, func(ctx context.Context, client db.ReadOnly) (int, error) {
 			return client.GetMailboxSize(ctx, m.snap.mboxID.InternalID)
 		}); err != nil {
+			return MailboxStatus{}, err
+		}
+	}
+
+	if slices.Contains(attributes, command.StatusAttributeHighestModSeq) {
+		if status.HighestModSeq, err = m.HighestModSeq(ctx); err != nil {
 			return MailboxStatus{}, err
 		}
 	}

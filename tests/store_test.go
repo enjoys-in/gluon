@@ -381,7 +381,7 @@ func TestStoreFlagsPersistBetweenRuns(t *testing.T) {
 func TestStoreEmptyFlagListClearsStoredFlags(t *testing.T) {
 	runOneToOneTestWithAuth(t, defaultServerOptions(t), func(c *testConnection, _ *testSession) {
 		c.C("b001 CREATE saved-messages")
-		c.S("b001 OK CREATE")
+		c.OK("b001")
 
 		c.doAppend(`saved-messages`, buildRFC5322TestLiteral(`To: 1@pm.me`), `\Seen`).expect("OK")
 		c.doAppend(`saved-messages`, buildRFC5322TestLiteral(`To: 2@pm.me`), `\Seen`).expect("OK")

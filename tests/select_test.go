@@ -28,7 +28,8 @@ func TestSelect(t *testing.T) {
 
 		// Selecting again modifies the RECENT value.
 		c.C("A006 select INBOX")
-		c.S(`* FLAGS (\Deleted \Flagged \Seen)`,
+		c.S(`* OK [CLOSED] Previous mailbox closed`,
+			`* FLAGS (\Deleted \Flagged \Seen)`,
 			`* 2 EXISTS`,
 			`* 0 RECENT`,
 			`* OK [UNSEEN 2] Unseen messages`,
@@ -39,7 +40,8 @@ func TestSelect(t *testing.T) {
 		c.S("A006 OK [READ-WRITE] SELECT")
 
 		c.C("A007 select Archive")
-		c.S(`* FLAGS (\Deleted \Flagged \Seen)`,
+		c.S(`* OK [CLOSED] Previous mailbox closed`,
+			`* FLAGS (\Deleted \Flagged \Seen)`,
 			`* 1 EXISTS`,
 			`* 1 RECENT`,
 			`* OK [PERMANENTFLAGS (\Deleted \Flagged \Seen)] Flags permitted`,

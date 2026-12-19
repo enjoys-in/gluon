@@ -3,6 +3,8 @@ package response
 import (
 	"slices"
 	"strconv"
+
+	"github.com/ProtonMail/gluon/imap"
 )
 
 type esearch struct {
@@ -62,6 +64,15 @@ func (r *esearch) WithAll() *esearch {
 
 func (r *esearch) WithCount() *esearch {
 	r.items = append(r.items, "COUNT "+strconv.Itoa(len(r.seqs)))
+
+	return r
+}
+
+// WithModSeq adds the highest mod-sequence of the messages found (RFC 7162 section 3.1.5), if any were found.
+func (r *esearch) WithModSeq(modSeq imap.ModSeq) *esearch {
+	if len(r.seqs) > 0 && modSeq > 0 {
+		r.items = append(r.items, "MODSEQ "+strconv.FormatUint(uint64(modSeq), 10))
+	}
 
 	return r
 }
