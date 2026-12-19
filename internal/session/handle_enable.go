@@ -19,7 +19,7 @@ var (
 
 // handleEnable enables the capabilities that have to be asked for (RFC 5161): UTF8=ACCEPT, UIDONLY, CONDSTORE and QRESYNC. As the RFC
 // asks, other names are ignored and the response lists what this command enabled.
-func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enable, ch chan response.Response) error {
+func (s *Session) handleEnable(ctx context.Context, tag string, cmd *command.Enable, ch chan response.Response) error {
 	var enabled []imap.Capability
 
 	for _, capability := range cmd.Capabilities {
@@ -47,7 +47,7 @@ func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enabl
 		requested[imap.Capability(strings.ToUpper(name))] = struct{}{}
 	}
 
-	if _, ok := requested[imap.QRESYNC]; ok && s.qresyncAvailable {
+	if _, ok := requested[imap.QRESYNC]; ok && s.condStoreAvailable {
 		if s.state.EnableCondStore() {
 			condStoreNew = true
 		}
@@ -68,7 +68,9 @@ func (s *Session) handleEnable(_ context.Context, tag string, cmd *command.Enabl
 	}
 
 	if condStoreNew {
-		sendSelectedHighestModSeq(s, ch)
+		if err := sendSelectedHighestModSeq(ctx, s, ch, true); err != nil {
+			return err
+		}
 	}
 
 	ch <- response.Enabled(enabled...)

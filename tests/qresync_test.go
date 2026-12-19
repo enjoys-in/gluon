@@ -74,29 +74,10 @@ func newQResyncMailbox(s *testSession, count int) (imap.MailboxID, []imap.Messag
 	return mboxID, ids
 }
 
+// QRESYNC is only offered together with CONDSTORE, there is no separate kill switch for it.
 func TestQResyncKillSwitch(t *testing.T) {
-	flags := map[string]bool{unleash.CapabilityKillSwitchMap["QRESYNC"]: true}
+	flags := map[string]bool{unleash.CapabilityKillSwitchMap["CONDSTORE"]: true}
 	options := defaultServerOptions(t, withFeatureFlagProvider(unleash.NewMockFeatureFlagValueProvider(flags)))
-
-	runOneToOneTestWithAuth(t, options, func(c *testConnection, _ *testSession) {
-		c.C("A001 CAPABILITY")
-		c.S(`* CAPABILITY ACL AUTH=PLAIN BINARY CHILDREN CONDSTORE CREATE-SPECIAL-USE ENABLE ESEARCH ESORT ID IDLE IMAP4rev1 LIST-EXTENDED LIST-STATUS LITERAL+ METADATA MOVE MULTIAPPEND NAMESPACE OBJECTID PREVIEW QUOTA QUOTASET RIGHTS=texk SASL-IR SEARCHRES SORT SORT=DISPLAY SPECIAL-USE STARTTLS STATUS=SIZE THREAD=REFERENCES UIDBATCHES UIDONLY UIDPLUS UNAUTHENTICATE UNSELECT UTF8=ACCEPT WITHIN`)
-		c.OK("A001")
-
-		// QRESYNC is ignored like any unknown capability, CONDSTORE still works.
-		c.C("A002 ENABLE QRESYNC")
-		c.S("* ENABLED")
-		c.OK("A002")
-
-		c.C("A003 SELECT INBOX (QRESYNC (1 1))").BAD("A003")
-		c.C("A004 ENABLE QRESYNC CONDSTORE")
-		c.S("* ENABLED CONDSTORE")
-		c.OK("A004")
-	})
-
-	// Turning CONDSTORE off turns QRESYNC off as well.
-	flags = map[string]bool{unleash.CapabilityKillSwitchMap["CONDSTORE"]: true}
-	options = defaultServerOptions(t, withFeatureFlagProvider(unleash.NewMockFeatureFlagValueProvider(flags)))
 
 	runOneToOneTestWithAuth(t, options, func(c *testConnection, _ *testSession) {
 		c.C("A001 CAPABILITY")
@@ -104,6 +85,7 @@ func TestQResyncKillSwitch(t *testing.T) {
 		c.OK("A001")
 
 		c.C("A002 ENABLE QRESYNC").S("* ENABLED").OK("A002")
+		c.C("A003 SELECT INBOX (QRESYNC (1 1))").BAD("A003")
 	})
 }
 
