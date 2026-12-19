@@ -13,6 +13,7 @@ import (
 	v2 "github.com/ProtonMail/gluon/internal/db_impl/sqlite3/v2"
 	v3 "github.com/ProtonMail/gluon/internal/db_impl/sqlite3/v3"
 	v4 "github.com/ProtonMail/gluon/internal/db_impl/sqlite3/v4"
+	v5 "github.com/ProtonMail/gluon/internal/db_impl/sqlite3/v5"
 	"github.com/sirupsen/logrus"
 )
 
@@ -26,6 +27,7 @@ var migrationList = []Migration{
 	&v2.Migration{},
 	&v3.Migration{},
 	&v4.Migration{},
+	&v5.Migration{},
 }
 
 func RunMigrations(ctx context.Context, tx utils.QueryWrapper, generator imap.UIDValidityGenerator) error {

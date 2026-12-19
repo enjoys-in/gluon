@@ -23,9 +23,14 @@ func TestMigrationV4_RemoteIDsBecomeText(t *testing.T) {
 
 	client, _, err := NewClient(testDir, "foo", false, false)
 	require.NoError(t, err)
-	require.NoError(t, client.Init(ctx, &imap.IncrementalUIDValidityGenerator{}))
 
 	require.NoError(t, client.wrapTx(ctx, func(ctx context.Context, tx *sql.Tx, _ *logrus.Entry) error {
+		for _, m := range migrationList[:4] {
+			if err := m.Run(ctx, utils.TXWrapper{TX: tx}, &imap.IncrementalUIDValidityGenerator{}); err != nil {
+				return err
+			}
+		}
+
 		stmts := []string{
 			"INSERT INTO mailboxes_v2 (id, remote_id, name, uid_validity, subscribed) VALUES (1, 'trash', 'Trash', 1, true)",
 			"CREATE TABLE `mailbox_message_1` (`uid` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `deleted` bool NOT NULL DEFAULT false, " +

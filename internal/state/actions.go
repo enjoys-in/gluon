@@ -177,7 +177,7 @@ func (state *State) actionAddCreatedMessage(
 		InternalID:  internalID,
 	}
 
-	messageUID, flagSet, err := tx.CreateMessageAndAddToMailbox(ctx, mboxID.InternalID, &req)
+	messageUID, flagSet, _, err := tx.CreateMessageAndAddToMailbox(ctx, mboxID.InternalID, &req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -238,7 +238,7 @@ func (state *State) actionCreateRecoveredMessage(
 
 	recoveryMBoxID := state.user.GetRecoveryMailboxID()
 
-	messageUID, flagSet, err := tx.CreateMessageAndAddToMailbox(ctx, recoveryMBoxID.InternalID, &req)
+	messageUID, flagSet, _, err := tx.CreateMessageAndAddToMailbox(ctx, recoveryMBoxID.InternalID, &req)
 	if err != nil {
 		return nil, false, err
 	}
