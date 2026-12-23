@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ProtonMail/gluon/connector"
 	"github.com/ProtonMail/gluon/db"
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/internal/ids"
@@ -137,8 +138,9 @@ func (state *State) actionAddCreatedMessage(
 
 			state.log.Debugf("Deduped message detected, adding existing %v message to mailbox instead.", knownInternalID.ShortID())
 
+			// The connector has just created this message for the mailbox; adding it is not a copy.
 			addMsgToMBoxUpdates, result, err := state.actionAddMessagesToMailbox(
-				ctx,
+				connector.NewContextWithReAddedMessages(ctx, res.ID),
 				tx,
 				[]db.MessageIDPair{{InternalID: knownInternalID, RemoteID: res.ID}},
 				mboxID,
@@ -270,6 +272,9 @@ func (state *State) actionAddMessagesToMailbox(
 		if remMessageIDs := pkgutils.Filter(messageIDs, func(messageID db.MessageIDPair) bool {
 			return slices.Contains(haveMessageIDs, messageID.InternalID)
 		}); len(remMessageIDs) > 0 {
+			// These are removed only to be added back below; the connector is told so in both calls.
+			ctx = connector.NewContextWithReAddedMessages(ctx, remoteIDsOf(remMessageIDs)...)
+
 			updates, err := state.actionRemoveMessagesFromMailboxUnchecked(ctx, tx, remMessageIDs, mboxID)
 			if err != nil {
 				return nil, nil, err
@@ -563,6 +568,9 @@ func (state *State) actionMoveMessages(
 	var allUpdates []Update
 
 	if mboxFromID.InternalID == mboxToID.InternalID {
+		// A move into the same mailbox removes the messages and adds them back.
+		ctx = connector.NewContextWithReAddedMessages(ctx, remoteIDsOf(messageIDs)...)
+
 		updates, err := state.actionRemoveMessagesFromMailboxUnchecked(ctx, tx, messageIDs, mboxToID)
 		if err != nil {
 			return nil, nil, err
@@ -677,4 +685,11 @@ func (state *State) actionSetMessageFlags(
 	})
 
 	return state.applyMessageFlagsSet(ctx, tx, internalMessageIDs, setFlags)
+}
+
+// remoteIDsOf returns the remote IDs of the given messages.
+func remoteIDsOf(messageIDs []db.MessageIDPair) []imap.MessageID {
+	return xslices.Map(messageIDs, func(id db.MessageIDPair) imap.MessageID {
+		return id.RemoteID
+	})
 }
