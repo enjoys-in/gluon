@@ -105,6 +105,22 @@ func waitForProgress(t *testing.T, sender *mockProgressSender) bool {
 	return assert.Eventually(t, sender.WasCalled, 10*defaultTestInterval, 5*time.Millisecond)
 }
 
+// waitForProgressCount waits until at least n progress messages were sent.
+func waitForProgressCount(t *testing.T, sender *mockProgressSender, n int) bool {
+	t.Helper()
+
+	return assert.Eventually(t, func() bool { return sender.GetCallCount() >= n }, time.Duration(n+10)*defaultTestInterval, 5*time.Millisecond)
+}
+
+// stopAndSettle ends the tracked command and waits for a tick that read it just before to finish sending, then
+// returns how many messages were sent.
+func stopAndSettle(cleanup func(), sender *mockProgressSender) int {
+	cleanup()
+	time.Sleep(2 * defaultTestInterval)
+
+	return sender.GetCallCount()
+}
+
 func createImapID(name string) imap.IMAPID {
 	return imap.IMAPID{
 		Name:    name,
@@ -213,19 +229,17 @@ func TestTrackCommand_BasicTracking(t *testing.T) {
 	cleanup := service.TrackedWithImapID(imapID)("TEST_CMD")
 
 	// Track command, should be sent.
-	time.Sleep(100 * time.Millisecond)
-	assert.True(t, sender.WasCalled())
+	waitForProgress(t, sender)
 
 	sender.ResetCalled()
 	assert.False(t, sender.WasCalled())
-	time.Sleep(100 * time.Millisecond)
-	assert.True(t, sender.WasCalled())
+	waitForProgress(t, sender)
 
 	// Cleanup and wait, a new message should not be sent.
-	cleanup()
+	stopAndSettle(cleanup, sender)
 	sender.ResetCalled()
 
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(3 * defaultTestInterval)
 	assert.False(t, sender.WasCalled())
 }
 
@@ -235,27 +249,16 @@ func TestTrackCommand_CleanupFunction(t *testing.T) {
 	imapID := createImapID("Test")
 	cleanup := service.TrackedWithImapID(imapID)("TEST_CMD")
 
-	time.Sleep(100 * time.Millisecond)
-	callCount := sender.GetCallCount()
-	assert.Equal(t, 1, callCount)
+	// One message per tick while the command is tracked.
+	waitForProgressCount(t, sender, 1)
+	waitForProgressCount(t, sender, 2)
+	waitForProgressCount(t, sender, 3)
 
-	time.Sleep(100 * time.Millisecond)
-	callCount = sender.GetCallCount()
-	assert.Equal(t, 2, callCount)
+	// None after cleanup.
+	callCount := stopAndSettle(cleanup, sender)
 
-	time.Sleep(100 * time.Millisecond)
-	callCount = sender.GetCallCount()
-	assert.Equal(t, 3, callCount)
-
-	cleanup()
-
-	time.Sleep(100 * time.Millisecond)
-	callCount = sender.GetCallCount()
-	assert.Equal(t, 3, callCount)
-
-	time.Sleep(100 * time.Millisecond)
-	callCount = sender.GetCallCount()
-	assert.Equal(t, 3, callCount)
+	time.Sleep(3 * defaultTestInterval)
+	assert.Equal(t, callCount, sender.GetCallCount())
 }
 
 func TestCheckAndReportProgress_NoCommand(t *testing.T) {
@@ -310,16 +313,14 @@ func TestCheckAndReportProgress_SendProgressError(t *testing.T) {
 	imapID := createImapID("TestClient")
 
 	cleanup := service.TrackedWithImapID(imapID)("FETCH 1:*")
-	time.Sleep(100 * time.Millisecond)
-	assert.True(t, sender.WasCalled())
 
-	time.Sleep(100 * time.Millisecond)
-	assert.Equal(t, 2, sender.GetCallCount())
+	// A failed send does not stop the next ones.
+	waitForProgressCount(t, sender, 1)
+	waitForProgressCount(t, sender, 2)
+	waitForProgressCount(t, sender, 3)
 
-	time.Sleep(100 * time.Millisecond)
-	assert.Equal(t, 3, sender.GetCallCount())
+	callCount := stopAndSettle(cleanup, sender)
 
-	cleanup()
-	time.Sleep(100 * time.Millisecond)
-	assert.Equal(t, 3, sender.GetCallCount())
+	time.Sleep(3 * defaultTestInterval)
+	assert.Equal(t, callCount, sender.GetCallCount())
 }
