@@ -103,6 +103,9 @@ type Session struct {
 	// messageLimit is the most messages one command processes (RFC 9738). Zero means no limit.
 	messageLimit int
 
+	// loginRequiresTLS refuses LOGIN and AUTHENTICATE until the connection is encrypted (RFC 3501 6.2.3, RFC 8314).
+	loginRequiresTLS bool
+
 	// utf8Enabled is set once the client has enabled UTF8=ACCEPT: mailbox names are then UTF-8 in both directions.
 	utf8Enabled bool
 
@@ -362,20 +365,45 @@ func (s *Session) tlsActive() bool {
 	return ok
 }
 
+// SetLoginRequiresTLS makes the session refuse LOGIN and AUTHENTICATE until the connection is encrypted, by IMAPS
+// or STARTTLS. Until then it advertises LOGINDISABLED instead of its AUTH= mechanisms.
+func (s *Session) SetLoginRequiresTLS() {
+	s.loginRequiresTLS = true
+}
+
+// loginDisabled reports whether the session refuses to log in because the connection is not encrypted yet.
+func (s *Session) loginDisabled() bool {
+	return s.loginRequiresTLS && !s.tlsActive()
+}
+
 func (s *Session) advertised(caps []imap.Capability) []imap.Capability {
 	if !s.tlsActive() {
-		return caps
+		if !s.loginDisabled() {
+			return caps
+		}
+
+		caps = slices.DeleteFunc(slices.Clone(caps), func(c imap.Capability) bool {
+			return strings.HasPrefix(string(c), "AUTH=")
+		})
+
+		return append(caps, imap.LoginDisabled)
 	}
 
 	return slices.DeleteFunc(slices.Clone(caps), func(c imap.Capability) bool { return c == imap.StartTLS })
 }
 
+// greet sends the greeting. It advertises what CAPABILITY would before login: a client may take the greeting's list
+// as the current capabilities and skip asking.
 func (s *Session) greet() error {
 	s.capsLock.Lock()
 	defer s.capsLock.Unlock()
 
+	caps := slices.DeleteFunc(slices.Clone(s.caps), func(c imap.Capability) bool {
+		return !imap.IsCapabilityAvailableBeforeAuth(c)
+	})
+
 	return response.Ok().
-		WithItems(response.ItemCapability(s.advertised(s.caps)...)).
+		WithItems(response.ItemCapability(s.advertised(caps)...)).
 		WithMessage(fmt.Sprintf("%v %v - gluon session ID %v", s.version.Name, s.version.Version.String(), s.sessionID)).
 		Send(s)
 }

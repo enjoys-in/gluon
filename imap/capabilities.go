@@ -5,6 +5,7 @@ type Capability string
 const (
 	IMAP4rev1        Capability = `IMAP4rev1`
 	StartTLS         Capability = `STARTTLS`
+	LoginDisabled    Capability = `LOGINDISABLED`
 	IDLE             Capability = `IDLE`
 	UNSELECT         Capability = `UNSELECT`
 	UIDPLUS          Capability = `UIDPLUS`
@@ -48,7 +49,7 @@ const (
 
 func IsCapabilityAvailableBeforeAuth(c Capability) bool {
 	switch c {
-	case IMAP4rev1, StartTLS, IDLE, ID, AUTHPLAIN, LiteralPlus, SASLIR, AUTHOAuthBearer, AUTHXOAuth2:
+	case IMAP4rev1, StartTLS, LoginDisabled, IDLE, ID, AUTHPLAIN, LiteralPlus, SASLIR, AUTHOAuthBearer, AUTHXOAuth2:
 		return true
 	case UNSELECT, UIDPLUS, MOVE, QUOTA, SORT, ThreadReferences, NAMESPACE,
 		CHILDREN, SpecialUse, ListExtended, ListStatus, ESEARCH, UNAUTHENTICATE, StatusSize, WITHIN, ESORT, SortDisplay, SEARCHRES, CreateSpecialUse, MULTIAPPEND, UIDBatches, PREVIEW, OBJECTID, QUOTASET, ACL, ACLNewRights, METADATA, BINARY, ENABLE, UTF8Accept, UIDOnly:

@@ -262,6 +262,19 @@ func WithMessageLimit(limit int) Option {
 	return &withMessageLimit{limit: limit}
 }
 
+type withLoginRequiresTLS struct{}
+
+func (withLoginRequiresTLS) config(builder *serverBuilder) {
+	builder.loginRequiresTLS = true
+}
+
+// WithLoginRequiresTLS refuses LOGIN and AUTHENTICATE on a connection until it is encrypted, by serving it over TLS
+// or by STARTTLS (RFC 3501 6.2.3, RFC 8314). Until then the server advertises LOGINDISABLED instead of its AUTH=
+// mechanisms and answers a login with NO [PRIVACYREQUIRED]. Without WithTLS no plain connection can log in.
+func WithLoginRequiresTLS() Option {
+	return &withLoginRequiresTLS{}
+}
+
 type withOAuthLogin struct{}
 
 func (withOAuthLogin) config(builder *serverBuilder) {

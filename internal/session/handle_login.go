@@ -34,6 +34,10 @@ func (s *Session) login(tag, username string, ch chan response.Response, getStat
 		return response.Bad(tag).WithError(ErrAlreadyAuthenticated)
 	}
 
+	if s.loginDisabled() {
+		return response.No(tag).WithItems(response.ItemPrivacyRequired()).WithError(ErrLoginRequiresTLS)
+	}
+
 	state, err := getState()
 	if err != nil {
 		s.eventCh <- events.LoginFailed{

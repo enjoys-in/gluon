@@ -17,6 +17,7 @@ var (
 
 	ErrTLSUnavailable       = errors.New("TLS is unavailable")
 	ErrTLSActive            = errors.New("TLS is already active")
+	ErrLoginRequiresTLS     = errors.New("log in over TLS: use STARTTLS or IMAPS")
 	ErrNotAuthenticated     = errors.New("session is not authenticated")
 	ErrAlreadyAuthenticated = errors.New("session is already authenticated")
 

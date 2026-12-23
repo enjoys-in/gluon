@@ -102,6 +102,9 @@ type Server struct {
 	// messageLimit is the most messages one IMAP command processes (RFC 9738). Zero means no limit.
 	messageLimit int
 
+	// loginRequiresTLS refuses LOGIN and AUTHENTICATE on connections that are not encrypted yet.
+	loginRequiresTLS bool
+
 	uidValidityGenerator imap.UIDValidityGenerator
 
 	panicHandler async.PanicHandler
@@ -410,6 +413,10 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 
 	if s.messageLimit > 0 {
 		s.sessions[nextID].SetMessageLimit(s.messageLimit)
+	}
+
+	if s.loginRequiresTLS {
+		s.sessions[nextID].SetLoginRequiresTLS()
 	}
 
 	s.publish(events.SessionAdded{

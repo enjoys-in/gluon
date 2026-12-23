@@ -85,6 +85,7 @@ type serverOptions struct {
 	oauthLogin              bool
 	disableUnauthenticate   bool
 	messageLimit            int
+	loginRequiresTLS        bool
 }
 
 func (s *serverOptions) defaultUsername() string {
@@ -353,6 +354,10 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 
 	if options.messageLimit > 0 {
 		gluonOptions = append(gluonOptions, gluon.WithMessageLimit(options.messageLimit))
+	}
+
+	if options.loginRequiresTLS {
+		gluonOptions = append(gluonOptions, gluon.WithLoginRequiresTLS())
 	}
 
 	// Create a new gluon server.
