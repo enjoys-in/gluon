@@ -96,6 +96,15 @@ func createTestService(testInterval time.Duration, featureFlags map[string]bool)
 	return service, sender
 }
 
+// waitForProgress waits until a progress message was sent. A command counts as long-lasting only once it is older
+// than the interval at a tick, and the first tick can come just before that, so the first message may come one tick
+// later than the interval suggests; a fixed sleep made the test depend on timer jitter.
+func waitForProgress(t *testing.T, sender *mockProgressSender) bool {
+	t.Helper()
+
+	return assert.Eventually(t, sender.WasCalled, 10*defaultTestInterval, 5*time.Millisecond)
+}
+
 func createImapID(name string) imap.IMAPID {
 	return imap.IMAPID{
 		Name:    name,
@@ -138,9 +147,7 @@ func TestCheckAndReportProgress_NonThunderbirdDisabled_WithThunderbird(t *testin
 			imapID := createImapID(tt.imapName)
 			service.TrackedWithImapID(imapID)("TEST_CMD")
 
-			time.Sleep(100 * time.Millisecond)
-
-			assert.True(t, sender.WasCalled())
+			waitForProgress(t, sender)
 		})
 	}
 }
@@ -194,9 +201,7 @@ func TestCheckAndReportProgress_BothFlagsDisabled(t *testing.T) {
 			imapID := createImapID(tt.imapName)
 			service.TrackedWithImapID(imapID)("TEST_CMD")
 
-			time.Sleep(100 * time.Millisecond)
-
-			assert.True(t, sender.WasCalled())
+			waitForProgress(t, sender)
 		})
 	}
 }
