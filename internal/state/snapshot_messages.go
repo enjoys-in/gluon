@@ -360,12 +360,9 @@ func (list *snapMsgList) resolveUIDInterval(seqSet []command.SeqRange) ([]UIDInt
 				return nil, err
 			}
 
+			// RFC 3501 section 6.4.8: 559:* always includes the last message, even if 559 is higher than any UID.
 			if begin > end {
-				if uidRange.End != command.SeqNumValueAsterisk {
-					begin, end = end, begin
-				} else {
-					end = begin
-				}
+				begin, end = end, begin
 			}
 
 			res = append(res, UIDInterval{

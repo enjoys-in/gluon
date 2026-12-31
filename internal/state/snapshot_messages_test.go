@@ -155,7 +155,7 @@ func TestMessageRange1HigherThanMax(t *testing.T) {
 		seqInterval, err := msg.resolveSeqInterval(seqSetInterval)
 		require.NoError(t, err)
 
-		require.Equal(t, []UIDInterval{{begin: imap.UID(3), end: imap.UID(3)}}, uidInterval)
+		require.Equal(t, []UIDInterval{{begin: imap.UID(2), end: imap.UID(3)}}, uidInterval)
 		require.Equal(t, []SeqInterval{{begin: imap.SeqID(3), end: imap.SeqID(3)}}, seqInterval)
 	}
 
@@ -166,7 +166,8 @@ func TestMessageRange1HigherThanMax(t *testing.T) {
 	{
 		messages, err := msg.getMessagesInUIDRange(seqSetInterval)
 		require.NoError(t, err)
-		require.Empty(t, messages)
+		require.Len(t, messages, 1)
+		require.Equal(t, imap.UID(2), messages[0].UID)
 	}
 }
 
@@ -186,7 +187,8 @@ func TestSnapListGetMessages(t *testing.T) {
 
 		uidInterval, err := msg.getMessagesInUIDRange(seqSetInterval)
 		require.NoError(t, err)
-		require.Empty(t, uidInterval)
+		require.Len(t, uidInterval, 1)
+		require.Equal(t, imap.UID(2), uidInterval[0].UID)
 	}
 	{
 		seqSetInterval := []command.SeqRange{{Begin: command.SeqNumValueAsterisk, End: 3}}
@@ -195,7 +197,8 @@ func TestSnapListGetMessages(t *testing.T) {
 
 		uidInterval, err := msg.getMessagesInUIDRange(seqSetInterval)
 		require.NoError(t, err)
-		require.Empty(t, uidInterval)
+		require.Len(t, uidInterval, 1)
+		require.Equal(t, imap.UID(2), uidInterval[0].UID)
 	}
 	{
 		seqSetInterval := []command.SeqRange{{Begin: 1, End: command.SeqNumValueAsterisk}}
