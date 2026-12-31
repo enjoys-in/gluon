@@ -8,7 +8,6 @@ import (
 	"github.com/ProtonMail/gluon/imap/command"
 	"github.com/ProtonMail/gluon/internal/response"
 	"github.com/ProtonMail/gluon/internal/state"
-	"github.com/ProtonMail/gluon/rfcvalidation"
 )
 
 // handleMultiAppend handles an APPEND command with several messages (RFC 3502). Every message is checked before
@@ -38,8 +37,8 @@ func (s *Session) handleMultiAppend(ctx context.Context, tag string, cmd *comman
 
 		if !isDrafts {
 			for _, message := range messages {
-				if err := rfcvalidation.ValidateMessageHeaderFields(message.Literal); err != nil {
-					return response.Bad(tag).WithError(err)
+				if err := s.validateAppend(tag, message.Literal); err != nil {
+					return err
 				}
 			}
 		}

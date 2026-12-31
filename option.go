@@ -246,6 +246,19 @@ func WithDisableIMAPUnauthenticate() Option {
 	return &withDisableIMAPUnauthenticate{}
 }
 
+type withDisableAppendValidation struct{}
+
+func (withDisableAppendValidation) config(builder *serverBuilder) {
+	builder.disableAppendValidation = true
+}
+
+// WithDisableAppendValidation lets APPEND store messages whose header fields fail the RFC 5322 checks (a missing
+// Date or From field, an unparsable From or Sender), such as old mail being imported. By default such a message is
+// refused with NO.
+func WithDisableAppendValidation() Option {
+	return &withDisableAppendValidation{}
+}
+
 type withMessageLimit struct {
 	limit int
 }

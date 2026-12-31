@@ -81,7 +81,7 @@ func TestMultiAppendChecksEveryMessageFirst(t *testing.T) {
 	runOneToOneTestWithAuth(t, defaultServerOptions(t), func(c *testConnection, _ *testSession) {
 		// The second message has no From header.
 		c.Cb(multiAppend("A001", "INBOX", buildRFC5322TestLiteral("To: 1@pm.me"), "Subject: incomplete\r\n\r\nbody"))
-		c.Sx(`^A001 BAD .*invalid rfc5322 message`)
+		c.Sx(`^A001 NO .*invalid rfc5322 message`)
 
 		c.Cb(multiAppend("A002", "INBOX", buildRFC5322TestLiteral("To: 1@pm.me"), `(\Recent) |`+buildRFC5322TestLiteral("To: 2@pm.me")))
 		c.BAD(`A002`)

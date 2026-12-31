@@ -85,6 +85,7 @@ type serverOptions struct {
 	loggerIn, loggerOut     io.Writer
 	oauthLogin              bool
 	disableUnauthenticate   bool
+	disableAppendValidation bool
 	messageLimit            int
 	loginRequiresTLS        bool
 	featureFlagProvider     unleash.FeatureFlagValueProvider
@@ -368,6 +369,10 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 
 	if options.disableUnauthenticate {
 		gluonOptions = append(gluonOptions, gluon.WithDisableIMAPUnauthenticate())
+	}
+
+	if options.disableAppendValidation {
+		gluonOptions = append(gluonOptions, gluon.WithDisableAppendValidation())
 	}
 
 	if options.messageLimit > 0 {

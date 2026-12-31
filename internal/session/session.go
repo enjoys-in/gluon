@@ -97,6 +97,9 @@ type Session struct {
 	// unauthenticateDisabled disables the IMAP UNAUTHENTICATE command.
 	unauthenticateDisabled bool
 
+	// appendValidationDisabled lets APPEND store messages that fail the RFC 5322 header checks.
+	appendValidationDisabled bool
+
 	// uidOnly is set once the client has enabled UIDONLY: messages are then named by their UIDs only (RFC 9586).
 	uidOnly atomic.Bool
 

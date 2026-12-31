@@ -10,7 +10,6 @@ import (
 	"github.com/ProtonMail/gluon/internal/state"
 	"github.com/ProtonMail/gluon/profiling"
 	"github.com/ProtonMail/gluon/reporter"
-	"github.com/ProtonMail/gluon/rfcvalidation"
 )
 
 func (s *Session) handleAppend(ctx context.Context, tag string, cmd *command.Append, ch chan response.Response) error {
@@ -39,8 +38,8 @@ func (s *Session) handleAppend(ctx context.Context, tag string, cmd *command.App
 		}
 
 		if !isDrafts {
-			if err := rfcvalidation.ValidateMessageHeaderFields(cmd.Literal); err != nil {
-				return response.Bad(tag).WithError(err)
+			if err := s.validateAppend(tag, cmd.Literal); err != nil {
+				return err
 			}
 		}
 

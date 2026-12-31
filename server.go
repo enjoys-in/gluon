@@ -99,6 +99,9 @@ type Server struct {
 	// disableUnauthenticate disables the IMAP UNAUTHENTICATE command.
 	disableUnauthenticate bool
 
+	// disableAppendValidation lets APPEND store messages that fail the RFC 5322 header checks.
+	disableAppendValidation bool
+
 	// messageLimit is the most messages one IMAP command processes (RFC 9738). Zero means no limit.
 	messageLimit int
 
@@ -409,6 +412,10 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 
 	if s.disableUnauthenticate {
 		s.sessions[nextID].DisableUnauthenticate()
+	}
+
+	if s.disableAppendValidation {
+		s.sessions[nextID].DisableAppendValidation()
 	}
 
 	if s.messageLimit > 0 {

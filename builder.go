@@ -43,6 +43,7 @@ type serverBuilder struct {
 	disableIMAPAuthenticate  bool
 	oauthLogin               bool
 	disableUnauthenticate    bool
+	disableAppendValidation  bool
 	messageLimit             int
 	loginRequiresTLS         bool
 	uidValidityGenerator     imap.UIDValidityGenerator
@@ -144,6 +145,7 @@ func (builder *serverBuilder) build() (*Server, error) {
 		disableIMAPAuthenticate:  builder.disableIMAPAuthenticate,
 		oauthLogin:               builder.oauthLogin,
 		disableUnauthenticate:    builder.disableUnauthenticate,
+		disableAppendValidation:  builder.disableAppendValidation,
 		messageLimit:             builder.messageLimit,
 		loginRequiresTLS:         builder.loginRequiresTLS,
 		uidValidityGenerator:     builder.uidValidityGenerator,
