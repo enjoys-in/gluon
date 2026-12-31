@@ -2,13 +2,14 @@ package state
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync/atomic"
 
 	"github.com/ProtonMail/gluon/async"
+	"github.com/ProtonMail/gluon/db"
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/imap/command"
 	"github.com/ProtonMail/gluon/internal/contexts"
@@ -19,20 +20,16 @@ import (
 	"golang.org/x/text/encoding"
 )
 
-// threadContainer is a container used in the JWZ threading algorithm.
-type threadContainer struct {
-	msgInfo *threadMessageInfo
-	parent  *threadContainer
-	child   *threadContainer // first child
-	next    *threadContainer // next sibling
-}
+// threadMaxReferences bounds the references used per message and the ancestor walk done for each link, so that
+// crafted References headers cannot make threading quadratic.
+const threadMaxReferences = 1000
 
 // threadMessageInfo holds information about a single message for threading.
 type threadMessageInfo struct {
 	messageID  string
 	references []string
 	subject    string
-	date       string
+	date       int64 // the sent date in Unix seconds, or the internal date when the Date header is missing or invalid
 	seq        imap.SeqID
 	uid        imap.UID
 }
@@ -129,30 +126,30 @@ func (m *Mailbox) Thread(ctx context.Context, algorithm string, searchKeys []com
 			uid:       msg.UID,
 		}
 
-		// Collect references.
-		refs := parseMessageIDList(header.Get("References"))
-
-		inReplyTo := extractMessageID(header.Get("In-Reply-To"))
-		if inReplyTo != "" {
-			// Add In-Reply-To if not already in References.
-			found := false
-			for _, r := range refs {
-				if r == inReplyTo {
-					found = true
-					break
-				}
+		// RFC 5256 section 3: the References header, or the first message-id of In-Reply-To when there is none.
+		info.references = parseMessageIDList(header.Get("References"))
+		if len(info.references) == 0 {
+			if irt := parseMessageIDList(header.Get("In-Reply-To")); len(irt) > 0 {
+				info.references = irt[:1]
 			}
-
-			if !found {
-				refs = append(refs, inReplyTo)
-			}
+		} else if len(info.references) > threadMaxReferences {
+			info.references = info.references[:threadMaxReferences]
 		}
 
-		info.references = refs
+		// RFC 5256 section 2.2: a missing or unparsable Date is replaced by the INTERNALDATE.
+		if dt, err := rfc5322.ParseDateTime(header.Get("Date")); err == nil {
+			info.date = dt.Unix()
+		} else if err := stateDBRead(ctx, m.state, func(ctx context.Context, client db.ReadOnly) error {
+			date, _, err := client.GetMessageDateAndSize(ctx, msg.ID.InternalID)
+			if err != nil {
+				return err
+			}
 
-		dateStr := header.Get("Date")
-		if dt, err := rfc5322.ParseDateTime(dateStr); err == nil {
-			info.date = dt.UTC().Format("20060102150405")
+			info.date = date.Unix()
+
+			return nil
+		}); err != nil {
+			return err
 		}
 
 		infos[i] = info
@@ -169,120 +166,71 @@ func (m *Mailbox) Thread(ctx context.Context, algorithm string, searchKeys []com
 	return threadByReferences(infos, contexts.IsUID(ctx)), nil
 }
 
-// threadByReferences implements the REFERENCES threading algorithm per RFC 5256 §3.
-func threadByReferences(infos []*threadMessageInfo, useUID bool) []*response.ThreadNode {
-	idTable := make(map[string]*threadContainer)
+// threadByOrderedSubject implements the ORDEREDSUBJECT algorithm of RFC 5256 section 3: the messages are sorted by
+// base subject and sent date, each run of one base subject is a thread whose first message is the parent of the
+// others, and the threads are sorted by the sent date of their first message.
+func threadByOrderedSubject(infos []*threadMessageInfo, useUID bool) []*response.ThreadNode {
+	type subjectInfo struct {
+		info *threadMessageInfo
+		base string
+	}
 
-	// Step 1: For each message, create or find a container and link parent/child.
+	sorted := make([]subjectInfo, 0, len(infos))
+
 	for _, info := range infos {
-		if info == nil {
+		if info != nil {
+			sorted = append(sorted, subjectInfo{info: info, base: extractBaseSubject(info.subject)})
+		}
+	}
+
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].base != sorted[j].base {
+			return sorted[i].base < sorted[j].base
+		}
+
+		return threadInfoLess(sorted[i].info, sorted[j].info)
+	})
+
+	var (
+		roots []*response.ThreadNode
+		first []*threadMessageInfo
+	)
+
+	for i, s := range sorted {
+		if i > 0 && s.base == sorted[i-1].base {
+			root := roots[len(roots)-1]
+			root.Children = append(root.Children, &response.ThreadNode{Num: getNum(s.info, useUID)})
+
 			continue
 		}
 
-		// Ensure a container exists for this message's Message-ID.
-		msgID := info.messageID
-		if msgID == "" {
-			// Generate a unique placeholder.
-			msgID = generatePlaceholderID(info)
-		}
-
-		container := getOrCreateContainer(idTable, msgID)
-		container.msgInfo = info
-
-		// Walk through References to build the chain.
-		var parentContainer *threadContainer
-
-		for _, ref := range info.references {
-			refContainer := getOrCreateContainer(idTable, ref)
-
-			// Link parent -> child if no existing parent and no loop.
-			if parentContainer != nil && refContainer.parent == nil && !isDescendant(refContainer, parentContainer) {
-				addChild(parentContainer, refContainer)
-			}
-
-			parentContainer = refContainer
-		}
-
-		// Link the last reference as parent of this message.
-		if parentContainer != nil && parentContainer != container && !isDescendant(container, parentContainer) {
-			// Remove from old parent if any.
-			if container.parent != nil {
-				removeChild(container.parent, container)
-			}
-
-			addChild(parentContainer, container)
-		}
+		roots = append(roots, &response.ThreadNode{Num: getNum(s.info, useUID)})
+		first = append(first, s.info)
 	}
 
-	// Step 2: Find root set (containers with no parent).
-	var roots []*threadContainer
-
-	for _, c := range idTable {
-		if c.parent == nil {
-			roots = append(roots, c)
-		}
+	order := make([]int, len(roots))
+	for i := range order {
+		order[i] = i
 	}
 
-	// Step 3: Prune empty containers.
-	roots = pruneEmptyContainers(roots)
+	sort.Slice(order, func(i, j int) bool {
+		return threadInfoLess(first[order[i]], first[order[j]])
+	})
 
-	// Step 4: Sort siblings by date.
-	sortSiblingsByDate(roots)
+	result := make([]*response.ThreadNode, len(roots))
+	for i, idx := range order {
+		result[i] = roots[idx]
+	}
 
-	// Step 5: Group by base subject (simplified).
-	roots = groupBySubject(roots)
-
-	// Sort root set by date of first message.
-	sortContainersByDate(roots)
-
-	// Convert to response ThreadNodes.
-	return convertToThreadNodes(roots, useUID)
+	return result
 }
 
-// threadByOrderedSubject implements the ORDEREDSUBJECT algorithm per RFC 5256 §2.
-func threadByOrderedSubject(infos []*threadMessageInfo, useUID bool) []*response.ThreadNode {
-	// Group by base subject.
-	groups := make(map[string][]*threadMessageInfo)
-
-	for _, info := range infos {
-		if info == nil {
-			continue
-		}
-
-		base := extractBaseSubject(info.subject)
-		groups[base] = append(groups[base], info)
+func threadInfoLess(a, b *threadMessageInfo) bool {
+	if a.date != b.date {
+		return a.date < b.date
 	}
 
-	var roots []*response.ThreadNode
-
-	for _, group := range groups {
-		// Sort within group by date, then by sequence number.
-		sortInfosByDate(group)
-
-		if len(group) == 1 {
-			roots = append(roots, &response.ThreadNode{
-				Num: getNum(group[0], useUID),
-			})
-		} else {
-			// First message is the parent, rest are children.
-			root := &response.ThreadNode{
-				Num: getNum(group[0], useUID),
-			}
-
-			for _, child := range group[1:] {
-				root.Children = append(root.Children, &response.ThreadNode{
-					Num: getNum(child, useUID),
-				})
-			}
-
-			roots = append(roots, root)
-		}
-	}
-
-	// Sort roots by the date of their first message.
-	sortThreadNodesByFirstMsg(roots, infos, useUID)
-
-	return roots
+	return a.seq < b.seq
 }
 
 func getNum(info *threadMessageInfo, useUID bool) uint32 {
@@ -293,321 +241,333 @@ func getNum(info *threadMessageInfo, useUID bool) uint32 {
 	return uint32(info.seq)
 }
 
-func getOrCreateContainer(table map[string]*threadContainer, id string) *threadContainer {
-	if c, ok := table[id]; ok {
-		return c
-	}
+// threadNode is a container of the REFERENCES algorithm: a message, or a dummy when info is nil. Indexes point into
+// threadTree.nodes; -1 is none.
+type threadNode struct {
+	info   *threadMessageInfo
+	parent int
 
-	c := &threadContainer{}
-	table[id] = c
-
-	return c
+	// The tree without dummies (RFC 5256 section 3 step 3): each message hangs below its nearest message ancestor,
+	// or below its root when every ancestor is a dummy.
+	firstChild, nextSibling int
 }
 
-func addChild(parent, child *threadContainer) {
-	child.parent = parent
-	child.next = parent.child
-	parent.child = child
+type threadRoot struct {
+	idx            int
+	dummy, ignore  bool
+	replyOrForward bool
+	date           int64
+	seq            imap.SeqID
+	subjectParent  int // the root this one is gathered with in step 5, as index+1; 0 is none
 }
 
-func removeChild(parent, child *threadContainer) {
-	if parent.child == child {
-		parent.child = child.next
-		child.parent = nil
-		child.next = nil
-
-		return
-	}
-
-	prev := parent.child
-	for prev != nil && prev.next != child {
-		prev = prev.next
-	}
-
-	if prev != nil {
-		prev.next = child.next
-	}
-
-	child.parent = nil
-	child.next = nil
+type threadTree struct {
+	nodes []threadNode
+	ids   map[string]int
 }
 
-func isDescendant(container, possibleAncestor *threadContainer) bool {
-	for c := possibleAncestor.parent; c != nil; c = c.parent {
-		if c == container {
-			return true
+func (t *threadTree) newNode() int {
+	t.nodes = append(t.nodes, threadNode{parent: -1, firstChild: -1, nextSibling: -1})
+
+	return len(t.nodes) - 1
+}
+
+func (t *threadTree) lookup(id string) int {
+	if idx, ok := t.ids[id]; ok {
+		return idx
+	}
+
+	idx := t.newNode()
+	t.ids[id] = idx
+
+	return idx
+}
+
+// link makes parent the parent of child, unless child already has a parent or the link would make a loop.
+func (t *threadTree) link(parent, child int) {
+	for n, depth := parent, 0; n >= 0; n, depth = t.nodes[n].parent, depth+1 {
+		if n == child || depth > threadMaxReferences {
+			return
 		}
 	}
 
-	return false
+	if t.nodes[child].parent < 0 {
+		t.nodes[child].parent = parent
+	}
 }
 
-func pruneEmptyContainers(roots []*threadContainer) []*threadContainer {
-	var result []*threadContainer
+// add is step 1 of the REFERENCES algorithm. A message whose Message-ID is missing or was seen on an earlier message
+// gets a container of its own.
+func (t *threadTree) add(info *threadMessageInfo) {
+	idx := -1
 
-	for _, root := range roots {
-		pruned := pruneContainer(root)
-		result = append(result, pruned...)
-	}
-
-	return result
-}
-
-func pruneContainer(c *threadContainer) []*threadContainer {
-	// Recursively prune children first.
-	var newChildren []*threadContainer
-
-	child := c.child
-	for child != nil {
-		nextChild := child.next
-		child.next = nil
-
-		pruned := pruneContainer(child)
-		newChildren = append(newChildren, pruned...)
-
-		child = nextChild
-	}
-
-	// Rebuild child list.
-	c.child = nil
-
-	for i := len(newChildren) - 1; i >= 0; i-- {
-		newChildren[i].parent = c
-		newChildren[i].next = c.child
-		c.child = newChildren[i]
-	}
-
-	// If this container is empty (no message):
-	if c.msgInfo == nil {
-		if c.child == nil {
-			// No children — discard entirely.
-			return nil
-		}
-
-		// Promote children to replace this container.
-		var promoted []*threadContainer
-
-		ch := c.child
-		for ch != nil {
-			next := ch.next
-			ch.parent = nil
-			ch.next = nil
-			promoted = append(promoted, ch)
-
-			ch = next
-		}
-
-		return promoted
-	}
-
-	return []*threadContainer{c}
-}
-
-func getContainerDate(c *threadContainer) string {
-	if c.msgInfo != nil {
-		return c.msgInfo.date
-	}
-
-	// Use the earliest child date.
-	earliest := ""
-
-	child := c.child
-	for child != nil {
-		d := getContainerDate(child)
-		if d != "" && (earliest == "" || d < earliest) {
-			earliest = d
-		}
-
-		child = child.next
-	}
-
-	return earliest
-}
-
-func sortSiblingsByDate(containers []*threadContainer) {
-	for _, c := range containers {
-		if c.child != nil {
-			children := collectChildren(c)
-			sortContainersByDate(children)
-			rebuildChildList(c, children)
-
-			sortSiblingsByDate(children)
+	if info.messageID != "" {
+		if existing := t.lookup(info.messageID); t.nodes[existing].info == nil {
+			idx = existing
 		}
 	}
+
+	if idx < 0 {
+		idx = t.newNode()
+	}
+
+	t.nodes[idx].info = info
+
+	parent := -1
+
+	for i, ref := range info.references {
+		refIdx := t.lookup(ref)
+
+		if i > 0 {
+			t.link(parent, refIdx)
+		}
+
+		parent = refIdx
+	}
+
+	if p := t.nodes[idx].parent; p >= 0 && p != parent {
+		t.nodes[idx].parent = -1
+	}
+
+	if parent >= 0 {
+		t.link(parent, idx)
+	}
 }
 
-func collectChildren(parent *threadContainer) []*threadContainer {
-	var children []*threadContainer
+func (t *threadTree) addChild(parent, child int) {
+	t.nodes[child].nextSibling = t.nodes[parent].firstChild
+	t.nodes[parent].firstChild = child
+}
 
-	child := parent.child
-	for child != nil {
-		children = append(children, child)
-		child = child.next
+// sortedChildren returns the children of a node by sent date, then by sequence number (step 4).
+func (t *threadTree) sortedChildren(idx int) []int {
+	var children []int
+
+	for c := t.nodes[idx].firstChild; c >= 0; c = t.nodes[c].nextSibling {
+		children = append(children, c)
 	}
+
+	sort.Slice(children, func(i, j int) bool {
+		return threadInfoLess(t.nodes[children[i]].info, t.nodes[children[j]].info)
+	})
 
 	return children
 }
 
-func rebuildChildList(parent *threadContainer, children []*threadContainer) {
-	parent.child = nil
+// collectRoots makes the root set (step 2) and the tree without dummies (step 3), with dummy roots kept for now.
+func (t *threadTree) collectRoots() []threadRoot {
+	var roots []threadRoot
 
-	for i := len(children) - 1; i >= 0; i-- {
-		children[i].next = parent.child
-		children[i].parent = parent
-		parent.child = children[i]
+	// attach[i] is where the children of dummy i go: its nearest message ancestor, or its root.
+	attach := make([]int, len(t.nodes))
+	for i := range attach {
+		attach[i] = -1
+	}
+
+	var chain []int
+
+	attachTo := func(idx int) int {
+		chain = chain[:0]
+
+		for t.nodes[idx].info == nil && t.nodes[idx].parent >= 0 && attach[idx] < 0 {
+			chain = append(chain, idx)
+			idx = t.nodes[idx].parent
+		}
+
+		if attach[idx] >= 0 {
+			idx = attach[idx]
+		}
+
+		for _, c := range chain {
+			attach[c] = idx
+		}
+
+		return idx
+	}
+
+	for idx := range t.nodes {
+		node := &t.nodes[idx]
+
+		if node.parent < 0 {
+			roots = append(roots, threadRoot{idx: idx, dummy: node.info == nil})
+		} else if node.info != nil {
+			t.addChild(attachTo(node.parent), idx)
+		}
+	}
+
+	return roots
+}
+
+// sortRoots promotes the only child of a dummy root and sorts the roots by the sent date of their message, or of the
+// first child of a dummy root.
+func (t *threadTree) sortRoots(roots []threadRoot) {
+	for i := range roots {
+		r := &roots[i]
+
+		if r.ignore {
+			continue
+		}
+
+		if r.dummy {
+			children := t.sortedChildren(r.idx)
+
+			switch len(children) {
+			case 0:
+				r.ignore = true
+
+				continue
+
+			case 1:
+				r.idx, r.dummy = children[0], false
+
+			default:
+				r.date, r.seq = t.nodes[children[0]].info.date, t.nodes[children[0]].info.seq
+
+				continue
+			}
+		}
+
+		r.date, r.seq = t.nodes[r.idx].info.date, t.nodes[r.idx].info.seq
+	}
+
+	sort.SliceStable(roots, func(i, j int) bool {
+		if roots[i].date != roots[j].date {
+			return roots[i].date < roots[j].date
+		}
+
+		return roots[i].seq < roots[j].seq
+	})
+}
+
+// gatherSubjects is step 5 B: it finds, for each root, the root its thread is merged with.
+func (t *threadTree) gatherSubjects(roots []threadRoot) {
+	table := make(map[string]int)
+
+	for i := range roots {
+		r := &roots[i]
+
+		if r.ignore {
+			continue
+		}
+
+		idx := r.idx
+		if r.dummy {
+			idx = t.sortedChildren(r.idx)[0]
+		}
+
+		base, replyOrForward := baseSubject(t.nodes[idx].info.subject)
+		if base == "" {
+			continue
+		}
+
+		if j, ok := table[base]; !ok {
+			table[base] = i
+		} else if h := &roots[j]; !h.dummy && (r.dummy || (h.replyOrForward && !replyOrForward)) {
+			h.subjectParent = i + 1
+			table[base] = i
+		} else {
+			r.subjectParent = j + 1
+		}
+
+		r.replyOrForward = replyOrForward
 	}
 }
 
-func sortContainersByDate(containers []*threadContainer) {
-	for i := 1; i < len(containers); i++ {
-		for j := i; j > 0; j-- {
-			di := getContainerDate(containers[j])
-			dj := getContainerDate(containers[j-1])
+// mergeSubjects is step 5 C. It reports whether any thread was merged.
+func (t *threadTree) mergeSubjects(roots []threadRoot) ([]threadRoot, bool) {
+	changed := false
 
-			if di < dj {
-				containers[j], containers[j-1] = containers[j-1], containers[j]
-			} else {
+	for i, count := 0, len(roots); i < count; i++ {
+		if roots[i].subjectParent == 0 || roots[i].ignore {
+			continue
+		}
+
+		changed = true
+
+		top := i
+		for {
+			top = roots[top].subjectParent - 1
+			if roots[top].subjectParent == 0 {
 				break
 			}
 		}
+
+		cur := &roots[i]
+
+		switch {
+		case cur.dummy:
+			for c := t.nodes[cur.idx].firstChild; c >= 0; {
+				next := t.nodes[c].nextSibling
+				t.addChild(roots[top].idx, c)
+				c = next
+			}
+
+			t.nodes[cur.idx].firstChild = -1
+			cur.ignore = true
+
+		case roots[top].dummy || (cur.replyOrForward && !roots[top].replyOrForward):
+			t.addChild(roots[top].idx, cur.idx)
+			cur.ignore = true
+
+		default:
+			dummy := t.newNode()
+			t.addChild(dummy, roots[top].idx)
+			t.addChild(dummy, cur.idx)
+
+			roots[top].subjectParent = len(roots) + 1
+			roots[top].ignore = true
+			cur.ignore = true
+
+			roots = append(roots, threadRoot{idx: dummy, dummy: true})
+		}
 	}
+
+	return roots, changed
 }
 
-func groupBySubject(roots []*threadContainer) []*threadContainer {
-	// Build subject table.
-	subjectTable := make(map[string]*threadContainer)
+func (t *threadTree) toThreadNode(idx int, useUID bool) *response.ThreadNode {
+	node := &response.ThreadNode{}
 
-	for _, root := range roots {
-		subject := getContainerSubject(root)
-		base := extractBaseSubject(subject)
-
-		if base == "" {
-			continue
-		}
-
-		existing, ok := subjectTable[base]
-		if !ok {
-			subjectTable[base] = root
-			continue
-		}
-
-		// Keep the one that is more likely the real root (the one without Re:).
-		existingIsReply := isReply(getContainerSubject(existing))
-		currentIsReply := isReply(subject)
-
-		if existingIsReply && !currentIsReply {
-			subjectTable[base] = root
-		} else if existing.msgInfo == nil && root.msgInfo != nil {
-			subjectTable[base] = root
-		}
+	if info := t.nodes[idx].info; info != nil {
+		node.Num = getNum(info, useUID)
 	}
 
-	// Merge threads with same subject.
-	var result []*threadContainer
-	merged := make(map[*threadContainer]bool)
-
-	for _, root := range roots {
-		if merged[root] {
-			continue
-		}
-
-		subject := getContainerSubject(root)
-		base := extractBaseSubject(subject)
-
-		if base == "" {
-			result = append(result, root)
-			continue
-		}
-
-		target, ok := subjectTable[base]
-		if !ok || target == root {
-			result = append(result, root)
-			continue
-		}
-
-		// Merge root into target.
-		if target.msgInfo == nil {
-			// Target is empty container — just add root as child.
-			addChild(target, root)
-		} else if root.msgInfo == nil {
-			// Root is empty — add target as child of root, swap.
-			addChild(root, target)
-			subjectTable[base] = root
-
-			result = append(result, root)
-			merged[target] = true
-
-			continue
-		} else {
-			// Both have messages — make root a child of target.
-			addChild(target, root)
-		}
-
-		merged[root] = true
+	for _, c := range t.sortedChildren(idx) {
+		node.Children = append(node.Children, t.toThreadNode(c, useUID))
 	}
 
-	return result
+	return node
 }
 
-func getContainerSubject(c *threadContainer) string {
-	if c.msgInfo != nil {
-		return c.msgInfo.subject
-	}
+// threadByReferences implements the REFERENCES threading algorithm of RFC 5256 section 3.
+func threadByReferences(infos []*threadMessageInfo, useUID bool) []*response.ThreadNode {
+	t := &threadTree{ids: make(map[string]int)}
 
-	child := c.child
-	for child != nil {
-		if child.msgInfo != nil {
-			return child.msgInfo.subject
+	for _, info := range infos {
+		if info != nil {
+			t.add(info)
 		}
-
-		child = child.next
 	}
 
-	return ""
-}
+	roots := t.collectRoots()
 
-var replyPrefixPattern = regexp.MustCompile(`(?i)^(re|fwd|fw)\s*(\[\d+\])?\s*:`)
+	t.sortRoots(roots)
+	t.gatherSubjects(roots)
 
-func isReply(subject string) bool {
-	subject = strings.TrimSpace(subject)
-	return replyPrefixPattern.MatchString(subject)
-}
+	roots, changed := t.mergeSubjects(roots)
+	if changed {
+		t.sortRoots(roots)
+	}
 
-func convertToThreadNodes(containers []*threadContainer, useUID bool) []*response.ThreadNode {
 	var nodes []*response.ThreadNode
 
-	for _, c := range containers {
-		node := containerToThreadNode(c, useUID)
-		if node != nil {
-			nodes = append(nodes, node)
+	for _, r := range roots {
+		if !r.ignore {
+			nodes = append(nodes, t.toThreadNode(r.idx, useUID))
 		}
 	}
 
 	return nodes
-}
-
-func containerToThreadNode(c *threadContainer, useUID bool) *response.ThreadNode {
-	if c == nil {
-		return nil
-	}
-
-	node := &response.ThreadNode{}
-
-	if c.msgInfo != nil {
-		node.Num = getNum(c.msgInfo, useUID)
-	}
-
-	child := c.child
-	for child != nil {
-		childNode := containerToThreadNode(child, useUID)
-		if childNode != nil {
-			node.Children = append(node.Children, childNode)
-		}
-
-		child = child.next
-	}
-
-	return node
 }
 
 var messageIDPattern = regexp.MustCompile(`<([^>]+)>`)
@@ -643,45 +603,4 @@ func parseMessageIDList(value string) []string {
 	}
 
 	return result
-}
-
-func generatePlaceholderID(info *threadMessageInfo) string {
-	return fmt.Sprintf("placeholder-%d-%d", info.seq, info.uid)
-}
-
-func sortInfosByDate(infos []*threadMessageInfo) {
-	for i := 1; i < len(infos); i++ {
-		for j := i; j > 0; j-- {
-			if infos[j].date < infos[j-1].date {
-				infos[j], infos[j-1] = infos[j-1], infos[j]
-			} else {
-				break
-			}
-		}
-	}
-}
-
-func sortThreadNodesByFirstMsg(nodes []*response.ThreadNode, infos []*threadMessageInfo, useUID bool) {
-	// Build a map from num -> date for sorting.
-	dateMap := make(map[uint32]string)
-
-	for _, info := range infos {
-		if info != nil {
-			num := getNum(info, useUID)
-			dateMap[num] = info.date
-		}
-	}
-
-	for i := 1; i < len(nodes); i++ {
-		for j := i; j > 0; j-- {
-			di := dateMap[nodes[j].Num]
-			dj := dateMap[nodes[j-1].Num]
-
-			if di < dj {
-				nodes[j], nodes[j-1] = nodes[j-1], nodes[j]
-			} else {
-				break
-			}
-		}
-	}
 }

@@ -60,6 +60,9 @@ func (s *Session) handleSearch(ctx context.Context, tag string, cmd *command.Sea
 
 	if !usesModSeq {
 		modSeq = 0
+	} else if returnsOnlyMinMax(cmd.Return) {
+		// RFC 7162 section 3.1.5: with only MIN and MAX, MODSEQ is the highest of the messages returned.
+		modSeq = mailbox.HighestModSeqOf(ctx, searchResultToSave(cmd.Return, seq)...)
 	}
 
 	if res := newSearchResponse(ctx, tag, cmd, seq, modSeq); res != nil {
@@ -132,6 +135,14 @@ func searchResultToSave(opts []command.SearchReturnOption, seq []uint32) []uint3
 	default:
 		return seq
 	}
+}
+
+func returnsOnlyMinMax(opts []command.SearchReturnOption) bool {
+	if slices.Contains(opts, command.SearchReturnAll) || slices.Contains(opts, command.SearchReturnCount) {
+		return false
+	}
+
+	return slices.Contains(opts, command.SearchReturnMin) || slices.Contains(opts, command.SearchReturnMax)
 }
 
 func newSearchResponse(ctx context.Context, tag string, cmd *command.Search, seq []uint32, modSeq imap.ModSeq) response.Response {

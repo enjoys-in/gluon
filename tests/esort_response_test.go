@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestResponseESortAllKeepsSortOrder(t *testing.T) {
-	assert.Equal(t, `* ESEARCH (TAG "A1") ALL 10,1,2,3,9`, response.ESort("A1", false, 10, 1, 2, 3, 9).WithAll().String())
+func TestResponseESortAllKeepsSortOrderWithAscendingRunsAsRanges(t *testing.T) {
+	assert.Equal(t, `* ESEARCH (TAG "A1") ALL 10,1:3,9`, response.ESort("A1", false, 10, 1, 2, 3, 9).WithAll().String())
 }
 
 func TestResponseESortMinAndMaxAreTheFirstAndLastInSortOrder(t *testing.T) {

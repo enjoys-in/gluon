@@ -26,7 +26,7 @@ func ESearch(tag string, uid bool, seqs ...uint32) *esearch {
 }
 
 // ESort is the ESEARCH response to SORT (RFC 5267). The numbers stay in sort order: MIN and MAX are the first and
-// the last of them and ALL lists them one by one.
+// the last of them and ALL lists them in that order, with runs of ascending consecutive numbers as ranges.
 func ESort(tag string, uid bool, seqs ...uint32) *esearch {
 	return &esearch{
 		tag:     tag,
@@ -115,14 +115,26 @@ func appendSeqSet(dst []byte, sorted []uint32) []byte {
 	return dst
 }
 
-// appendSeqList writes the numbers in the given order, separated by commas.
+// appendSeqList writes the numbers in the given order, separated by commas, with each run of ascending consecutive
+// numbers as a range.
 func appendSeqList(dst []byte, seqs []uint32) []byte {
-	for i, seq := range seqs {
-		if i > 0 {
+	for i := 0; i < len(seqs); {
+		begin, end := seqs[i], seqs[i]
+
+		for i++; i < len(seqs) && seqs[i] == end+1; i++ {
+			end = seqs[i]
+		}
+
+		if len(dst) > 0 && dst[len(dst)-1] != ' ' {
 			dst = append(dst, ',')
 		}
 
-		dst = strconv.AppendUint(dst, uint64(seq), 10)
+		dst = strconv.AppendUint(dst, uint64(begin), 10)
+
+		if end > begin {
+			dst = append(dst, ':')
+			dst = strconv.AppendUint(dst, uint64(end), 10)
+		}
 	}
 
 	return dst

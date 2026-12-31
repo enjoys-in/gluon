@@ -17,7 +17,7 @@ func TestESortAll(t *testing.T) {
 	runOneToOneTestWithAuth(t, defaultServerOptions(t), func(c *testConnection, _ *testSession) {
 		createSortMessages(c)
 
-		c.C(`A001 SORT RETURN (ALL) (DATE) UTF-8 ALL`).S(`* ESEARCH (TAG "A001") ALL 2,3,1`).OK(`A001`)
+		c.C(`A001 SORT RETURN (ALL) (DATE) UTF-8 ALL`).S(`* ESEARCH (TAG "A001") ALL 2:3,1`).OK(`A001`)
 		c.C(`A002 SORT RETURN () (REVERSE DATE) UTF-8 ALL`).S(`* ESEARCH (TAG "A002") ALL 1,3,2`).OK(`A002`)
 		c.C(`A003 SORT RETURN (ALL) (SUBJECT) UTF-8 UNSEEN`).S(`* ESEARCH (TAG "A003") ALL 3,1`).OK(`A003`)
 	})

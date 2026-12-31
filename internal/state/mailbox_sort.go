@@ -1,13 +1,15 @@
 package state
 
 import (
-	"bytes"
 	"context"
-	"regexp"
+	"fmt"
+	"io"
+	"mime"
 	"runtime"
 	"sort"
 	"strings"
 	"sync/atomic"
+	"unicode"
 
 	"github.com/ProtonMail/gluon/async"
 	"github.com/ProtonMail/gluon/db"
@@ -19,6 +21,8 @@ import (
 	"github.com/bradenaw/juniper/parallel"
 	"github.com/bradenaw/juniper/xslices"
 	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/ianaindex"
+	"golang.org/x/text/unicode/norm"
 )
 
 // sortEntry holds the pre-extracted sort keys for a single message.
@@ -288,56 +292,173 @@ func extractSortAddress(addr string) string {
 	return strings.ToLower(mailbox)
 }
 
-// baseSubjectRe matches Re:/Fwd:/Fw: prefixes with optional [list] markers per RFC 5256 §2.1.
-var baseSubjectRe = regexp.MustCompile(`(?i)^(\s*(re|fwd|fw)\s*(\[\d+\])?\s*:\s*|\s*\[.*?\]\s*)+`)
-var trailingFwd = regexp.MustCompile(`(?i)\s*\(fwd\)\s*$`)
-
-// extractBaseSubject extracts the "base subject" per RFC 5256 §2.1.
-func extractBaseSubject(subject string) string {
-	// Step 1: Decode and unfold.
-	subject = strings.ReplaceAll(subject, "\r\n", "")
-	subject = strings.ReplaceAll(subject, "\n", "")
-
-	// Collapse whitespace.
-	subject = collapseWhitespace(subject)
-	subject = strings.TrimSpace(subject)
-
-	// Iteratively remove prefixes and suffixes.
-	for {
-		prev := subject
-
-		// Remove trailing "(fwd)".
-		subject = trailingFwd.ReplaceAllString(subject, "")
-		subject = strings.TrimSpace(subject)
-
-		// Remove leading prefixes: Re:, Fwd:, Fw:, [list]
-		subject = baseSubjectRe.ReplaceAllString(subject, "")
-		subject = strings.TrimSpace(subject)
-
-		if subject == prev {
-			break
-		}
+var headerWordDecoder = &mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
+	if rfc5322.CharsetReader != nil {
+		return rfc5322.CharsetReader(charset, input)
 	}
 
-	return strings.ToLower(subject)
+	enc, err := ianaindex.MIME.Encoding(charset)
+	if err != nil || enc == nil {
+		return nil, fmt.Errorf("unknown charset %q", charset)
+	}
+
+	return enc.NewDecoder().Reader(input), nil
+}}
+
+// decodeHeaderText decodes the RFC 2047 encoded-words of a header value to UTF-8.
+func decodeHeaderText(value string) string {
+	if decoded, err := headerWordDecoder.DecodeHeader(value); err == nil {
+		return decoded
+	}
+
+	return value
 }
 
-func collapseWhitespace(s string) string {
-	var buf bytes.Buffer
+// sortCaseMap maps a string for the i;unicode-casemap comparator (RFC 5051): titlecase, then fully decomposed.
+func sortCaseMap(s string) string {
+	return norm.NFKD.String(strings.Map(unicode.ToTitle, s))
+}
 
-	inSpace := false
+// extractBaseSubject returns the base subject of RFC 5256 section 2.1, mapped with sortCaseMap.
+func extractBaseSubject(subject string) string {
+	base, _ := baseSubject(subject)
+
+	return base
+}
+
+// baseSubject returns the base subject and whether the subject marks a reply or forward.
+func baseSubject(subject string) (string, bool) {
+	// (1) Decode the encoded-words and turn every run of whitespace into one space.
+	s := packSubjectSpace(sortCaseMap(decodeHeaderText(subject)))
+
+	var replyOrForward bool
+
+	for {
+		// (2) Remove the subj-trailers.
+		for {
+			if t, ok := strings.CutSuffix(s, " "); ok {
+				s = t
+			} else if t, ok := strings.CutSuffix(s, "(FWD)"); ok {
+				s, replyOrForward = t, true
+			} else {
+				break
+			}
+		}
+
+		// (3), (4) and (5): remove the subj-leaders, and a subj-blob when something is left after it.
+		for {
+			rest, found, refwd := cutSubjLeader(s)
+			if refwd {
+				replyOrForward = true
+			}
+
+			s = rest
+
+			if rest, ok := cutSubjBlob(s); ok && rest != "" {
+				s, found = rest, true
+			}
+
+			if !found {
+				break
+			}
+		}
+
+		// (6) Unwrap "[fwd:" subject "]" and repeat from (2).
+		if !strings.HasPrefix(s, "[FWD:") || !strings.HasSuffix(s, "]") {
+			return s, replyOrForward
+		}
+
+		s, replyOrForward = s[len("[FWD:"):len(s)-1], true
+	}
+}
+
+func isSubjectSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\r' || r == '\n'
+}
+
+func packSubjectSpace(s string) string {
+	var b strings.Builder
+
+	b.Grow(len(s))
+
+	space := false
 
 	for _, r := range s {
-		if r == ' ' || r == '\t' {
-			if !inSpace {
-				buf.WriteByte(' ')
-				inSpace = true
+		if isSubjectSpace(r) {
+			if !space {
+				b.WriteByte(' ')
 			}
-		} else {
-			buf.WriteRune(r)
-			inSpace = false
+
+			space = true
+
+			continue
+		}
+
+		space = false
+
+		b.WriteRune(r)
+	}
+
+	return b.String()
+}
+
+// cutSubjBlob removes a leading subj-blob: "[" *BLOBCHAR "]" and one space after it.
+func cutSubjBlob(s string) (string, bool) {
+	if !strings.HasPrefix(s, "[") {
+		return s, false
+	}
+
+	end := strings.IndexAny(s[1:], "[]")
+	if end < 0 || s[1+end] != ']' {
+		return s, false
+	}
+
+	rest := s[end+2:]
+
+	return strings.TrimPrefix(rest, " "), true
+}
+
+// cutSubjLeader removes a leading space, then a subj-refwd with the subj-blobs before it:
+// *subj-blob ("re" / "fw" / "fwd") [WSP] [subj-blob] ":".
+func cutSubjLeader(s string) (rest string, found, refwd bool) {
+	if t, ok := strings.CutPrefix(s, " "); ok {
+		s, found = t, true
+	}
+
+	d := s
+
+	for strings.HasPrefix(d, "[") {
+		var ok bool
+
+		if d, ok = cutSubjBlob(d); !ok {
+			return s, found, false
 		}
 	}
 
-	return buf.String()
+	switch {
+	case strings.HasPrefix(d, "RE"):
+		d = d[2:]
+	case strings.HasPrefix(d, "FWD"):
+		d = d[3:]
+	case strings.HasPrefix(d, "FW"):
+		d = d[2:]
+	default:
+		return s, found, false
+	}
+
+	d = strings.TrimPrefix(d, " ")
+
+	if strings.HasPrefix(d, "[") {
+		var ok bool
+
+		if d, ok = cutSubjBlob(d); !ok {
+			return s, found, false
+		}
+	}
+
+	if !strings.HasPrefix(d, ":") {
+		return s, found, false
+	}
+
+	return d[1:], true, true
 }
