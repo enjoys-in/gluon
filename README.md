@@ -25,7 +25,7 @@ Always advertised (after login unless noted):
 | Mailboxes | `CHILDREN` `SPECIAL-USE` `CREATE-SPECIAL-USE` `LIST-EXTENDED` `LIST-STATUS` `STATUS=SIZE` `OBJECTID` |
 | Search and sort | `ESEARCH` `SEARCHRES` `WITHIN` `SORT` `ESORT` `SORT=DISPLAY` `THREAD=REFERENCES` `THREAD=ORDEREDSUBJECT` |
 | Messages | `MULTIAPPEND` `BINARY` `PREVIEW` `UTF8=ACCEPT` `UIDONLY` `UIDBATCHES` |
-| Sync | `CONDSTORE` `QRESYNC` (RFC 7162) |
+| Sync | `CONDSTORE` `QRESYNC` (RFC 7162), `NOTIFY` (RFC 5465) |
 | Quota | `QUOTA` `QUOTASET` |
 | Rights and metadata | `ACL` `RIGHTS=texk` `METADATA` |
 
@@ -38,7 +38,14 @@ Advertised only with a server option:
 | `WithMessageLimit(n)` | `MESSAGELIMIT=n` (RFC 9738): a command processes at most n messages |
 | `WithGmailExtension()` | `X-GM-EXT-1`: `X-GM-LABELS` in FETCH, STORE, SEARCH, SORT and THREAD; `X-GM-MSGID` and `X-GM-THRID` in FETCH, SEARCH, SORT and THREAD. `X-GM-RAW` is answered `BAD`. |
 
-Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `NOTIFY`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-METADATA`,
+`NOTIFY` sends changes as they happen, between commands too: EXISTS, EXPUNGE (VANISHED with QRESYNC) and FETCH
+for the selected mailbox, with the attributes MessageNew asks for, and one STATUS per changed mailbox per delivery
+(MESSAGES, UIDNEXT, UIDVALIDITY, UNSEEN, HIGHESTMODSEQ with CONDSTORE) for the others. MailboxName and
+SubscriptionChange give LIST (with OLDNAME on rename, `\NonExistent` on delete), the metadata events give METADATA
+for changes made through SETMETADATA. `AnnotationChange` is refused with `NO [BADEVENT ...]` (no ANNOTATE), and
+`INBOXES` means `PERSONAL`. A client's own changes are not reported.
+
+Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-METADATA`,
 `SAVELIMIT`, `JMAPACCESS`, SCRAM logins.
 
 ## Server options added by the fork
@@ -53,6 +60,7 @@ Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `NOTIFY`, `CONTEXT=SEARCH`/`C
 | `WithNamespaces(imap.Namespaces)` | What NAMESPACE lists (personal, other users, shared). Default: `(("" "/")) NIL NIL`. |
 | `WithACLEnforcement()` | Commands check the rights from `GetMyMailboxRights` (RFC 4314 section 4) and answer `NO [NOPERM]` when a right is missing. By default rights are only reported. |
 | `WithGmailExtension()` | Gmail labels and message/thread IDs, see above. `X-GM-MSGID` is a 64-bit FNV-1a hash of the remote message ID (`imap.GmailMessageID`), the same in every mailbox. |
+| `WithNotifyLimit(n)` | How many changes a NOTIFY session keeps before it delivers them (default 10000). Past it the session gets `* OK [NOTIFICATIONOVERFLOW]` and NOTIFY is off, as after `NOTIFY NONE`. |
 | `WithGluonIDHeader()` | Stores each message with an `X-Pm-Gluon-Id` header holding its internal ID, as upstream does. Clients see the header, and a message a client downloads and appends again (a copy by re-upload) is recognised instead of created twice. Off by default. |
 | `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
 
