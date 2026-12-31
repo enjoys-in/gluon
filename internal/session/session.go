@@ -121,6 +121,14 @@ type Session struct {
 	// copyFromReadOnly lets COPY copy messages out of a mailbox selected read-only.
 	copyFromReadOnly bool
 
+	// compressOffered offers COMPRESS=DEFLATE (RFC 4978). compressCh tells the command reader whether a COMPRESS
+	// command turned compression on.
+	compressOffered bool
+	compressCh      chan bool
+
+	// connReader buffers what is read from conn.
+	connReader *bufio.Reader
+
 	// loginRequiresTLS refuses LOGIN and AUTHENTICATE until the connection is encrypted (RFC 3501 6.2.3, RFC 8314).
 	loginRequiresTLS bool
 
@@ -158,7 +166,8 @@ func New(
 	panicHandler async.PanicHandler,
 	featureFlagProvider unleash.FeatureFlagValueProvider,
 ) *Session {
-	inputCollector := command.NewInputCollector(bufio.NewReader(conn))
+	connReader := bufio.NewReader(conn)
+	inputCollector := command.NewInputCollector(connReader)
 	scanner := rfcparser.NewScannerWithReader(inputCollector)
 
 	caps := []imap.Capability{imap.IMAP4rev1, imap.UNSELECT, imap.UIDPLUS, imap.MOVE, imap.ID, imap.QUOTA, imap.SORT, imap.ThreadReferences, imap.ThreadOrderedSubject, imap.NAMESPACE, imap.CHILDREN, imap.SpecialUse, imap.ListExtended, imap.ListStatus, imap.ESEARCH, imap.LiteralPlus, imap.UNAUTHENTICATE, imap.StatusSize, imap.WITHIN, imap.ESORT, imap.SortDisplay, imap.SEARCHRES, imap.CreateSpecialUse, imap.MULTIAPPEND, imap.UIDBatches, imap.PREVIEW, imap.OBJECTID, imap.QUOTASET, imap.ACL, imap.ACLNewRights, imap.METADATA, imap.BINARY, imap.ENABLE, imap.UTF8Accept, imap.UIDOnly, imap.NOTIFY}
@@ -179,6 +188,8 @@ func New(
 	return &Session{
 		conn:                    conn,
 		inputCollector:          inputCollector,
+		connReader:              connReader,
+		compressCh:              make(chan bool),
 		scanner:                 scanner,
 		backend:                 backend,
 		caps:                    caps,
@@ -309,6 +320,11 @@ func (s *Session) serve(ctx context.Context) error {
 			case *command.Logout:
 				return s.handleLogout(ctx, res.command.Tag, cmd)
 
+			case *command.Compress:
+				if err := s.handleCompress(ctx, res.command.Tag, cmd); err != nil {
+					return err
+				}
+
 			case *command.Idle:
 				if err := s.handleIdle(ctx, res.command.Tag, cmd, cmdCh); err != nil {
 					if err := response.No(res.command.Tag).WithError(err).Send(s); err != nil {
@@ -409,7 +425,12 @@ func (s *Session) remCapability(capability imap.Capability) {
 }
 
 func (s *Session) tlsActive() bool {
-	_, ok := s.conn.(*tls.Conn)
+	conn := s.conn
+	if c, ok := conn.(*compressedConn); ok {
+		conn = c.Conn
+	}
+
+	_, ok := conn.(*tls.Conn)
 	return ok
 }
 

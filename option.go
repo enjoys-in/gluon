@@ -483,3 +483,15 @@ func (withCopyFromReadOnly) config(builder *serverBuilder) {
 func WithCopyFromReadOnly() Option {
 	return &withCopyFromReadOnly{}
 }
+
+type withCompress struct{}
+
+func (withCompress) config(builder *serverBuilder) {
+	builder.compress = true
+}
+
+// WithCompress offers COMPRESS=DEFLATE (RFC 4978): after login a client can have the rest of the connection compressed
+// in both directions.
+func WithCompress() Option {
+	return &withCompress{}
+}

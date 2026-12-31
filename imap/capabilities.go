@@ -50,6 +50,7 @@ const (
 	QRESYNC              Capability = `QRESYNC`
 	XGMEXT1              Capability = `X-GM-EXT-1`
 	NOTIFY               Capability = `NOTIFY`
+	CompressDeflate      Capability = `COMPRESS=DEFLATE`
 )
 
 func IsCapabilityAvailableBeforeAuth(c Capability) bool {
@@ -57,7 +58,7 @@ func IsCapabilityAvailableBeforeAuth(c Capability) bool {
 	case IMAP4rev1, StartTLS, LoginDisabled, IDLE, ID, AUTHPLAIN, LiteralPlus, SASLIR, AUTHOAuthBearer, AUTHXOAuth2, XGMEXT1:
 		return true
 	case UNSELECT, UIDPLUS, MOVE, QUOTA, SORT, ThreadReferences, ThreadOrderedSubject, NAMESPACE,
-		CHILDREN, SpecialUse, ListExtended, ListStatus, ESEARCH, UNAUTHENTICATE, StatusSize, WITHIN, ESORT, SortDisplay, SEARCHRES, CreateSpecialUse, MULTIAPPEND, UIDBatches, PREVIEW, OBJECTID, QUOTASET, ACL, ACLNewRights, METADATA, BINARY, ENABLE, UTF8Accept, UIDOnly, CONDSTORE, QRESYNC, NOTIFY:
+		CHILDREN, SpecialUse, ListExtended, ListStatus, ESEARCH, UNAUTHENTICATE, StatusSize, WITHIN, ESORT, SortDisplay, SEARCHRES, CreateSpecialUse, MULTIAPPEND, UIDBatches, PREVIEW, OBJECTID, QUOTASET, ACL, ACLNewRights, METADATA, BINARY, ENABLE, UTF8Accept, UIDOnly, CONDSTORE, QRESYNC, NOTIFY, CompressDeflate:
 		return false
 	}
 

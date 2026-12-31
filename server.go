@@ -123,6 +123,9 @@ type Server struct {
 	// copyFromReadOnly lets COPY copy messages out of a mailbox selected read-only.
 	copyFromReadOnly bool
 
+	// compress offers COMPRESS=DEFLATE (RFC 4978).
+	compress bool
+
 	uidValidityGenerator imap.UIDValidityGenerator
 
 	panicHandler async.PanicHandler
@@ -458,6 +461,11 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 	if s.copyFromReadOnly {
 		s.sessions[nextID].EnableCopyFromReadOnly()
 	}
+
+	if s.compress {
+		s.sessions[nextID].EnableCompress()
+	}
+
 	s.publish(events.SessionAdded{
 		SessionID:  nextID,
 		LocalAddr:  conn.LocalAddr(),

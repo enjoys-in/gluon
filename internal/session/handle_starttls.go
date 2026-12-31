@@ -29,8 +29,10 @@ func (s *Session) handleStartTLS(tag string, _ *command.StartTLS) error {
 
 	s.conn = conn
 
+	s.connReader = bufio.NewReader(s.conn)
+
 	s.inputCollector.Reset()
-	s.inputCollector.SetSource(bufio.NewReader(s.conn))
+	s.inputCollector.SetSource(s.connReader)
 
 	return nil
 }

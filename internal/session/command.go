@@ -98,6 +98,10 @@ func (s *Session) startCommandReader(ctx context.Context) <-chan commandResult {
 			case <-ctx.Done():
 				return
 			}
+
+			if _, ok := cmd.Payload.(*command.Compress); ok && err == nil && !s.waitCompress(ctx) {
+				return
+			}
 		}
 	}, logging.Labels{
 		"Action":    "Reading commands",

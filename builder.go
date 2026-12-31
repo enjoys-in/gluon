@@ -51,6 +51,7 @@ type serverBuilder struct {
 	loginRequiresTLS         bool
 	gmailExtension           bool
 	copyFromReadOnly         bool
+	compress                 bool
 	gluonIDHeader            bool
 	uidValidityGenerator     imap.UIDValidityGenerator
 	panicHandler             async.PanicHandler
@@ -163,6 +164,7 @@ func (builder *serverBuilder) build() (*Server, error) {
 		loginRequiresTLS:         builder.loginRequiresTLS,
 		gmailExtension:           builder.gmailExtension,
 		copyFromReadOnly:         builder.copyFromReadOnly,
+		compress:                 builder.compress,
 		uidValidityGenerator:     builder.uidValidityGenerator,
 		panicHandler:             builder.panicHandler,
 		observabilitySender:      builder.observabilitySender,
