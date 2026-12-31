@@ -109,8 +109,8 @@ machine and are not comparable across runs.
 ## Known gaps
 
 - Not advertised, so not tested: CATENATE, URLAUTH, NOTIFY, CONTEXT=SEARCH/SORT (partial results).
-- Advertised but with failures above: SORT, SORT=DISPLAY, THREAD=REFERENCES, THREAD=ORDEREDSUBJECT,
-  ESORT, UIDBATCHES, CONDSTORE (ESEARCH MODSEQ).
+- Advertised and failing after the re-run: only UIDBATCHES and BINARY, both explained in the re-run table. SORT,
+  SORT=DISPLAY, THREAD=REFERENCES, THREAD=ORDEREDSUBJECT, ESORT and CONDSTORE (ESEARCH MODSEQ) now pass.
 - QRESYNC, IMAP4rev2, UTF8, METADATA, QUOTA, ACL and OBJECTID are advertised, but the bundled tests
   barely touch them; not verified here.
 - Every message body served gets an `X-Pm-Gluon-Id` header, so byte-exact BODY[]/BINARY[] tests fail.

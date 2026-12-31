@@ -90,6 +90,20 @@ connector returns decide what a user may do in them.
 `go test ./...` (cgo, for SQLite). `benchmarks/imaptest/run-wsl.sh` runs Dovecot ImapTest against `./demo`; the
 results and the known conformance gaps are in `benchmarks/imaptest/RESULTS.md`.
 
+ImapTest's scripted tests: 54 of 63 pass against a demo with `WithDisableAppendValidation()` (11 more are skipped
+because they need a capability Gluon does not advertise). The rest fail by decision or because the test disagrees with
+the RFC: the `X-Pm-Gluon-Id` header in served bodies, CREATE subscribing the new mailbox, UIDBATCHES ranges written
+highest first as RFC 10022 does, and an empty BINARY part sent as `""` instead of `{0}`.
+
+Conformance fixes over upstream, all checked by ImapTest:
+
+- ENVELOPE: address groups, source routes and names from comments (RFC 3501 7.4.2).
+- MIME: section numbers per RFC 3501 6.4.5, `multipart/digest` defaults, boundaries with trailing spaces, embedded
+  `message/rfc822` in BODYSTRUCTURE, base64 with whitespace.
+- SORT and THREAD: base subject (RFC 5256), `DISPLAYFROM`, group names for FROM/TO/CC, ESORT ranges.
+- `\Recent` after COPY and MOVE, FLAGS/PERMANENTFLAGS announced when a new keyword appears, `RECURSIVEMATCH`, `N:*`
+  past the end (it means the last message), RFC 2047 words in an unknown charset kept as written.
+
 # Demo
 
 The demo server can be started with:
