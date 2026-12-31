@@ -55,6 +55,12 @@ Fail with both builds (expected vs got, short):
 Not counted above: imaptest also warns that EXAMINE's untagged `* OK [UIDNEXT n]` (and PERMANENTFLAGS,
 UIDVALIDITY, MAILBOXID, UNSEEN) and MOVE's `* OK [COPYUID …]` have no text after `]`; RFC 3501 needs text.
 
+Fixed since this run (not re-run through ImapTest yet, covered by Go tests):
+
+- `fetch`, `search-sets`: `UID` ranges `N:*` past the end now include the last message (`a1fb55d`).
+- `sort-addresses`: SORT FROM/TO/CC sort by the mailbox (local part) of the first address.
+- `sort-date`: SORT DATE uses the INTERNALDATE when Date is missing or unparsable; ARRIVAL is compared in UTC.
+
 ## Running all tests against one demo
 
 The first run used one demo for all tests. The demo panicked during the fetch-body test:

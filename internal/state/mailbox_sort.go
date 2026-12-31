@@ -135,18 +135,25 @@ func (m *Mailbox) Sort(ctx context.Context, sortKeys []command.SortKey, searchKe
 		}
 
 		// Get date and size from DB if needed.
-		if needsSize || hasField(sortKeys, "ARRIVAL") {
-			if err := stateDBRead(ctx, m.state, func(ctx context.Context, client db.ReadOnly) error {
+		var internalDate string
+
+		readDateAndSize := func() error {
+			return stateDBRead(ctx, m.state, func(ctx context.Context, client db.ReadOnly) error {
 				date, size, err := client.GetMessageDateAndSize(ctx, msg.ID.InternalID)
 				if err != nil {
 					return err
 				}
 
 				entry.size = size
-				entry.fields["ARRIVAL"] = date.Format("20060102150405")
+				internalDate = date.UTC().Format("20060102150405")
+				entry.fields["ARRIVAL"] = internalDate
 
 				return nil
-			}); err != nil {
+			})
+		}
+
+		if needsSize || hasField(sortKeys, "ARRIVAL") {
+			if err := readDateAndSize(); err != nil {
 				return err
 			}
 		}
@@ -168,11 +175,17 @@ func (m *Mailbox) Sort(ctx context.Context, sortKeys []command.SortKey, searchKe
 			for _, sk := range sortKeys {
 				switch sk.Field {
 				case "DATE":
-					dateStr := header.Get("Date")
-					if dt, err := rfc5322.ParseDateTime(dateStr); err == nil {
+					// RFC 5256 section 2.2: a missing or unparsable Date is replaced by the INTERNALDATE.
+					if dt, err := rfc5322.ParseDateTime(header.Get("Date")); err == nil {
 						entry.fields["DATE"] = dt.UTC().Format("20060102150405")
 					} else {
-						entry.fields["DATE"] = ""
+						if internalDate == "" {
+							if err := readDateAndSize(); err != nil {
+								return err
+							}
+						}
+
+						entry.fields["DATE"] = internalDate
 					}
 
 				case "FROM":
@@ -251,27 +264,28 @@ func compareSortEntries(a, b sortEntry, sortKeys []command.SortKey) bool {
 	return a.seq < b.seq
 }
 
-// extractSortAddress extracts the sort address per RFC 5256 §2.2:
-// addr-mailbox if addr-name is empty, otherwise addr-name (lowercased).
+// extractSortAddress returns what FROM, TO and CC sort by (RFC 5256 section 3): the addr-mailbox (local part) of the
+// first address, compared without case. The display name is what DISPLAYFROM and DISPLAYTO sort by (RFC 5957).
 func extractSortAddress(addr string) string {
 	addr = strings.TrimSpace(addr)
 	if addr == "" {
 		return ""
 	}
 
-	// Try simple extraction: "Name <email>" or just "email".
-	if idx := strings.Index(addr, "<"); idx >= 0 {
-		name := strings.TrimSpace(addr[:idx])
-		if name != "" {
-			return strings.ToLower(name)
-		}
+	if addresses, err := rfc5322.ParseAddressList(addr); err == nil && len(addresses) > 0 {
+		mailbox, _, _ := strings.Cut(addresses[0].Address, "@")
 
-		email := strings.TrimRight(strings.TrimLeft(addr[idx:], "<"), ">")
-
-		return strings.ToLower(strings.TrimSpace(email))
+		return strings.ToLower(mailbox)
 	}
 
-	return strings.ToLower(addr)
+	// An address list that does not parse: take what is between < and >, or the whole value.
+	if idx := strings.Index(addr, "<"); idx >= 0 {
+		addr = strings.TrimRight(addr[idx+1:], "> ")
+	}
+
+	mailbox, _, _ := strings.Cut(strings.TrimSpace(addr), "@")
+
+	return strings.ToLower(mailbox)
 }
 
 // baseSubjectRe matches Re:/Fwd:/Fw: prefixes with optional [list] markers per RFC 5256 §2.1.
