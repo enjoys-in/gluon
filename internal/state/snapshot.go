@@ -12,6 +12,7 @@ import (
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/imap/command"
 	"github.com/ProtonMail/gluon/internal/contexts"
+	"github.com/ProtonMail/gluon/internal/response"
 	"github.com/bradenaw/juniper/xslices"
 )
 
@@ -28,6 +29,12 @@ type snapshot struct {
 	// uidNext is the UID the next message of the mailbox will get as far as the snapshot knows. It is read together
 	// with the messages and raised when a message is appended, so UIDs above it have not been announced to the client.
 	uidNext imap.UID
+
+	// flags and permFlags are the FLAGS and PERMANENTFLAGS the client has been told about, nil until announced.
+	// flagsChanged is set when a message got a keyword that is not in flags.
+	flags        imap.FlagSet
+	permFlags    imap.FlagSet
+	flagsChanged bool
 }
 
 func newSnapshot(ctx context.Context, state *State, client db.ReadOnly, mbox *db.Mailbox) (*snapshot, error) {
@@ -157,7 +164,69 @@ func (snap *snapshot) setMessageFlags(messageID imap.InternalMessageID, flags im
 
 	msg.flags = flags
 
+	snap.noteFlags(flags)
+
 	return nil
+}
+
+// announceFlags records the FLAGS sent to the client, including the keywords of the messages in the snapshot.
+func (snap *snapshot) announceFlags(flags imap.FlagSet) imap.FlagSet {
+	snap.flags = flags.Clone()
+
+	for _, msg := range snap.messages.all() {
+		snap.noteFlags(msg.flags)
+	}
+
+	snap.flagsChanged = false
+
+	return snap.flags.Clone()
+}
+
+// keywords returns the announced flags that are keywords, not system flags.
+func (snap *snapshot) keywords() imap.FlagSet {
+	keywords := imap.NewFlagSet()
+
+	for _, flag := range snap.flags.ToSliceUnsorted() {
+		if !strings.HasPrefix(flag, `\`) {
+			keywords.AddToSelf(flag)
+		}
+	}
+
+	return keywords
+}
+
+// noteFlags adds the keywords the client has not been told about to the announced flags.
+func (snap *snapshot) noteFlags(flags imap.FlagSet) {
+	if snap.flags == nil {
+		return
+	}
+
+	for _, flag := range flags.ToSliceUnsorted() {
+		if !strings.HasPrefix(flag, `\`) && !snap.flags.Contains(flag) {
+			snap.flags.AddToSelf(flag)
+			snap.flagsChanged = true
+		}
+	}
+}
+
+// withFlagsResponses puts the FLAGS response, and PERMANENTFLAGS if it allows new keywords, before responses that show
+// flags the client has not been told about (RFC 3501 section 7.2.6).
+func (snap *snapshot) withFlagsResponses(res []response.Response) []response.Response {
+	if snap == nil || !snap.flagsChanged {
+		return res
+	}
+
+	snap.flagsChanged = false
+
+	flagsRes := []response.Response{response.Flags().WithFlags(snap.flags)}
+
+	if snap.permFlags.Contains(`\*`) {
+		snap.permFlags.AddFlagSetToSelf(snap.keywords())
+
+		flagsRes = append(flagsRes, response.Ok().WithItems(response.ItemPermanentFlags(snap.permFlags)).WithMessage("Flags permitted"))
+	}
+
+	return append(flagsRes, res...)
 }
 
 // nolint: unused
@@ -375,6 +444,7 @@ func (snap *snapshot) getMessagesWithoutFlagCount(flag string) int {
 
 func (snap *snapshot) appendMessage(messageID db.MessageIDPair, uid imap.UID, flags imap.FlagSet, modSeq imap.ModSeq) error {
 	snap.raiseHighestModSeq(modSeq)
+	snap.noteFlags(flags)
 	snap.uidNext = max(snap.uidNext, uid+1)
 
 	return snap.messages.insert(
@@ -387,6 +457,7 @@ func (snap *snapshot) appendMessage(messageID db.MessageIDPair, uid imap.UID, fl
 
 func (snap *snapshot) appendMessageFromOtherState(messageID db.MessageIDPair, uid imap.UID, flags imap.FlagSet, modSeq imap.ModSeq) error {
 	snap.raiseHighestModSeq(modSeq)
+	snap.noteFlags(flags)
 	snap.uidNext = max(snap.uidNext, uid+1)
 
 	snap.messages.insertOutOfOrder(

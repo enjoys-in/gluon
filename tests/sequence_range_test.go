@@ -35,6 +35,7 @@ func TestSequenceRange(t *testing.T) {
 		}
 		c.OK(`A009`)
 		c.C(`A010 STORE 1,2,3,4 +FLAGS (flag)`)
+		c.S(`* FLAGS (\Deleted \Flagged \Seen flag)`)
 		for range 4 {
 			c.Sx(`\* \d FETCH \(FLAGS \(\\Recent flag\)\)`)
 		}
@@ -116,6 +117,7 @@ func TestUIDSequenceRange(t *testing.T) {
 		}
 		c.OK(`A009`)
 		c.C(`A010 UID STORE 1,2,3,4 +FLAGS (flag)`)
+		c.S(`* FLAGS (\Deleted \Flagged \Seen flag)`)
 		for range 4 {
 			c.Sx(`\* \d FETCH \(FLAGS \(\\Recent flag\) UID \d\)`)
 		}

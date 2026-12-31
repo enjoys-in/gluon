@@ -81,6 +81,7 @@ func TestStoreForwarding(t *testing.T) {
 
 		// Mar messages as forwarded.
 		c.C(`A003 STORE 1 +FLAGS ($Forwarded)`)
+		c.S(fmt.Sprintf(`* FLAGS (%v \Deleted \Flagged \Seen)`, fullForwardFlagStr))
 		c.S(fmt.Sprintf(`* 1 FETCH (FLAGS (%v \Recent))`, fullForwardFlagStr))
 		c.OK(`A003`)
 		c.C(`A005 FETCH 1 (FLAGS)`)
@@ -163,17 +164,21 @@ func TestStoreSilent(t *testing.T) {
 
 		// FLAGS. Both sessions get the untagged FETCH response
 		c[1].C(`A002 STORE 1 FLAGS (flag1 flag2)`)
+		c[1].S(`* FLAGS (\Deleted \Flagged \Seen flag1 flag2)`)
 		c[1].S(`* 1 FETCH (FLAGS (\Recent flag1 flag2))`)
 		c[1].OK(`A002`)
 		c[2].C(`B002 NOOP`)
+		c[2].S(`* FLAGS (\Deleted \Flagged \Seen flag1 flag2)`)
 		c[2].S(`* 1 FETCH (FLAGS (flag1 flag2))`)
 		c[2].OK(`B002`)
 
 		// +FLAGS. Both sessions get the untagged FETCH response
 		c[1].C(`A003 STORE 1 +FLAGS (flag3)`)
+		c[1].S(`* FLAGS (\Deleted \Flagged \Seen flag1 flag2 flag3)`)
 		c[1].S(`* 1 FETCH (FLAGS (\Recent flag1 flag2 flag3))`)
 		c[1].OK(`A003`)
 		c[2].C(`B003 NOOP`)
+		c[2].S(`* FLAGS (\Deleted \Flagged \Seen flag1 flag2 flag3)`)
 		c[2].S(`* 1 FETCH (FLAGS (flag1 flag2 flag3))`)
 		c[2].OK(`B003`)
 
@@ -305,11 +310,13 @@ func TestFlagsDuplicateAndCaseInsensitive(t *testing.T) {
 
 		// no duplicates
 		c.C(`A002 STORE 1 FLAGS (flag1 flag1)`)
+		c.S(`* FLAGS (\Deleted \Flagged \Seen flag1)`)
 		c.S(`* 1 FETCH (FLAGS (\Recent flag1))`)
 		c.OK(`A002`)
 
 		// no duplicates and case-insensitive
 		c.C(`A003 STORE 1 FLAGS (FLAG1 flag2 FLAG2)`)
+		c.S(`* FLAGS (\Deleted \Flagged \Seen flag1 flag2)`)
 		c.S(`* 1 FETCH (FLAGS (FLAG1 \Recent flag2))`)
 		c.OK(`A003`)
 
@@ -326,6 +333,7 @@ func TestFlagsDuplicateAndCaseInsensitive(t *testing.T) {
 
 		// +FLAGS with a new flag
 		c.C(`A007 STORE 1 +FLAGS (FLAG1 FLAG3)`)
+		c.S(`* FLAGS (FLAG3 \Deleted \Flagged \Seen flag1 flag2)`)
 		c.S(`* 1 FETCH (FLAGS (FLAG1 FLAG3 \Recent flag2))`)
 		c.OK(`A007`)
 
@@ -391,6 +399,7 @@ func TestStoreEmptyFlagListClearsStoredFlags(t *testing.T) {
 
 		// Give the messages a system flag and a keyword.
 		c.C(`A003 STORE 1:2 +FLAGS (\Flagged Keyword)`)
+		c.S(`* FLAGS (Keyword \Deleted \Flagged \Seen)`)
 		c.S(`* 1 FETCH (FLAGS (Keyword \Flagged \Recent \Seen))`,
 			`* 2 FETCH (FLAGS (Keyword \Flagged \Recent \Seen))`)
 		c.OK(`A003`)

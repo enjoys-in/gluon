@@ -66,7 +66,7 @@ func withLimitItem(items []response.Item, limit response.Item, ch chan response.
 	}
 
 	for _, item := range items {
-		ch <- response.Ok().WithItems(item)
+		ch <- response.Ok().WithItems(item).WithMessage("Highest")
 	}
 
 	return []response.Item{limit}

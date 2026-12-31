@@ -26,10 +26,10 @@ func TestExamineWithLiteral(t *testing.T) {
 		c.S(`* FLAGS (\Deleted \Flagged \Seen)`,
 			`* 1 EXISTS`,
 			`* 1 RECENT`,
-			`* OK [PERMANENTFLAGS (\Deleted \Flagged \Seen)]`,
-			`* OK [UIDNEXT 2]`,
-			`* OK [UIDVALIDITY 1]`)
-		c.Sx(`^\* OK \[MAILBOXID \([\w-]+\)\]`)
+			`* OK [PERMANENTFLAGS (\Deleted \Flagged \Seen)] Flags permitted`,
+			`* OK [UIDNEXT 2] Predicted next UID`,
+			`* OK [UIDVALIDITY 1] UIDs valid`)
+		c.Sx(`^\* OK \[MAILBOXID \([\w-]+\)\] Mailbox ID`)
 		c.S(`a007 OK [READ-ONLY] EXAMINE`)
 	})
 }

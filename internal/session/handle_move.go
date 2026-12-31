@@ -47,7 +47,7 @@ func (s *Session) handleMove(ctx context.Context, tag string, cmd *command.Move,
 	}
 
 	if item != nil {
-		ch <- response.Ok().WithItems(item)
+		ch <- response.Ok().WithItems(item).WithMessage("Moved UIDs")
 	}
 
 	issued := mailbox.ExpungeIssued()

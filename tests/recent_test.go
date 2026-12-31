@@ -166,8 +166,9 @@ func TestRecentIDLEExpunge(t *testing.T) {
 		c[2].C("A006 select INBOX").OK("A006")
 		c[2].C("A006 move 1:* folder").OK("A006")
 
-		// Client 1 receives EXISTS. Since Client 2 still has the mailbox selected, recent updates are not sent.
+		// Client 1 receives EXISTS and, as the first session to see the moved messages, RECENT.
 		c[1].S(`* 2 EXISTS`)
+		c[1].S(`* 2 RECENT`)
 
 		// Client 2 moves those two messages back to INBOX.
 		// In doing so, it sees the messages in the folder; they are no longer recent.

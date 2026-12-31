@@ -106,7 +106,8 @@ func addUser(ctx context.Context, server *gluon.Server, addresses []string, pass
 		password,
 		time.Second,
 		imap.NewFlagSet(`\Answered`, `\Seen`, `\Flagged`, `\Deleted`),
-		imap.NewFlagSet(`\Answered`, `\Seen`, `\Flagged`, `\Deleted`),
+		// The dummy connector keeps any keyword, so clients may create new ones.
+		imap.NewFlagSet(`\Answered`, `\Seen`, `\Flagged`, `\Deleted`, `\*`),
 		imap.NewFlagSet(),
 	)
 

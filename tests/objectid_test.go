@@ -43,7 +43,7 @@ func TestObjectIDOfAMailbox(t *testing.T) {
 		c.C(`A004 STATUS Archive (MAILBOXID)`).S(`* STATUS "Archive" (MAILBOXID (mbox-Archive_2026))`).OK(`A004`)
 
 		c.C(`A005 EXAMINE Archive`)
-		c.Se(`* OK [MAILBOXID (mbox-Archive_2026)]`)
+		c.Se(`* OK [MAILBOXID (mbox-Archive_2026)] Mailbox ID`)
 		c.OK(`A005`)
 
 		c.C(`A006 LIST "" "Archive" RETURN (STATUS (MAILBOXID))`)

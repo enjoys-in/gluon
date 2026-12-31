@@ -52,14 +52,14 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 		ch <- response.Flags().WithFlags(flags)
 		ch <- response.Exists().WithCount(imap.SeqID(uint32(mailbox.Count())))
 		ch <- response.Recent().WithCount(uint32(mailbox.GetMessagesWithFlagCount(imap.FlagRecent)))
-		ch <- response.Ok().WithItems(response.ItemPermanentFlags(s.permanentFlags(rights, permFlags)))
-		ch <- response.Ok().WithItems(response.ItemUIDNext(uidNext))
-		ch <- response.Ok().WithItems(response.ItemUIDValidity(mailbox.UIDValidity()))
-		ch <- response.Ok().WithItems(response.ItemMailboxID(mailbox.ObjectID()))
+		ch <- response.Ok().WithItems(response.ItemPermanentFlags(mailbox.AnnouncePermanentFlags(s.permanentFlags(rights, permFlags)))).WithMessage("Flags permitted")
+		ch <- response.Ok().WithItems(response.ItemUIDNext(uidNext)).WithMessage("Predicted next UID")
+		ch <- response.Ok().WithItems(response.ItemUIDValidity(mailbox.UIDValidity())).WithMessage("UIDs valid")
+		ch <- response.Ok().WithItems(response.ItemMailboxID(mailbox.ObjectID())).WithMessage("Mailbox ID")
 
 		// UNSEEN gives a message sequence number, which a client that enabled UIDONLY does not get (RFC 9586).
 		if unseen, ok := mailbox.GetFirstMessageWithoutFlag(imap.FlagSeen); ok && !s.uidOnly.Load() {
-			ch <- response.Ok().WithItems(response.ItemUnseen(uint32(unseen.Seq)))
+			ch <- response.Ok().WithItems(response.ItemUnseen(uint32(unseen.Seq))).WithMessage("Unseen messages")
 		}
 
 		if s.state.CondStoreEnabled() {
@@ -68,7 +68,7 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 				return err
 			}
 
-			ch <- response.Ok().WithItems(highestModSeqItem(highestModSeq))
+			ch <- response.Ok().WithItems(highestModSeqItem(highestModSeq)).WithMessage("Highest")
 		}
 
 		if cmd.QResync != nil {

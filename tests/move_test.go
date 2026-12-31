@@ -75,7 +75,7 @@ func TestMoveNonExistent(t *testing.T) {
 		c.Sx(`A004 OK .*`)
 
 		c.C(`A005 uid move 24:26 inbox`)
-		c.S("* OK [COPYUID 1 25:26 50:51]")
+		c.S("* OK [COPYUID 1 25:26 50:51] Moved UIDs")
 		c.OK(`A005`)
 	})
 }

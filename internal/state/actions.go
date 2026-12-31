@@ -633,7 +633,7 @@ func (state *State) actionMoveMessages(
 		mboxToID.InternalID,
 		messagesIDsToMove,
 		internalIDs,
-		state,
+		nil,
 		state.imapLimits,
 		shouldRemoveOldMessages,
 	)

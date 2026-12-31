@@ -114,16 +114,40 @@ func (m *Mailbox) Count() int {
 	return m.snap.len()
 }
 
+// Flags returns the flags of the mailbox and those of its messages, and records them as told to the client.
 func (m *Mailbox) Flags(ctx context.Context) (imap.FlagSet, error) {
-	return stateDBReadResult(ctx, m.state, func(ctx context.Context, client db.ReadOnly) (imap.FlagSet, error) {
+	flags, err := stateDBReadResult(ctx, m.state, func(ctx context.Context, client db.ReadOnly) (imap.FlagSet, error) {
 		return client.GetMailboxFlags(ctx, m.id.InternalID)
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	return m.snap.announceFlags(flags), nil
 }
 
+// PermanentFlags returns the permanent flags of the mailbox. If they allow new keywords, the keywords of the messages
+// are permanent too.
 func (m *Mailbox) PermanentFlags(ctx context.Context) (imap.FlagSet, error) {
-	return stateDBReadResult(ctx, m.state, func(ctx context.Context, client db.ReadOnly) (imap.FlagSet, error) {
+	flags, err := stateDBReadResult(ctx, m.state, func(ctx context.Context, client db.ReadOnly) (imap.FlagSet, error) {
 		return client.GetMailboxPermanentFlags(ctx, m.id.InternalID)
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	if flags.Contains(`\*`) && m.snap.flags != nil {
+		flags.AddFlagSetToSelf(m.snap.keywords())
+	}
+
+	return flags, nil
+}
+
+// AnnouncePermanentFlags records the PERMANENTFLAGS told to the client and returns them.
+func (m *Mailbox) AnnouncePermanentFlags(flags imap.FlagSet) imap.FlagSet {
+	m.snap.permFlags = flags.Clone()
+
+	return flags
 }
 
 func (m *Mailbox) Attributes(ctx context.Context) (imap.FlagSet, error) {
@@ -347,7 +371,7 @@ func (m *Mailbox) Copy(ctx context.Context, seq []command.SeqRange, name string)
 		if isRecoveryMailbox {
 			return m.state.actionCopyMessagesOutOfRecoveryMailbox(ctx, tx, msgIDs, db.NewMailboxIDPair(mbox), recoveredLiterals)
 		} else {
-			return m.state.actionAddMessagesToMailbox(ctx, tx, msgIDs, db.NewMailboxIDPair(mbox), m.snap == m.state.snap)
+			return m.state.actionAddMessagesToMailbox(ctx, tx, msgIDs, db.NewMailboxIDPair(mbox), mbox.ID == m.snap.mboxID.InternalID)
 		}
 	})
 	if err != nil {

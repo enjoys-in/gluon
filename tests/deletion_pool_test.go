@@ -100,6 +100,7 @@ func TestExpungeIssued(t *testing.T) {
 		c[2].Sx(`C002 OK \[EXPUNGEISSUED\] command completed in`)
 
 		c[2].C(`C003 STORE 2 +FLAGS (flag)`)
+		c[2].S(`* FLAGS (\Deleted \Flagged \Seen flag)`)
 		c[2].S(`* 2 FETCH (FLAGS (\Deleted flag))`)
 		c[2].Sx(`C003 OK \[EXPUNGEISSUED\] command completed in`)
 
@@ -252,7 +253,7 @@ func TestDeletionFlagPropagation(t *testing.T) {
 		// Mark the message we copied as deleted. Only client 1 sees the flag.
 		c[1].C(`A001 STORE 1 +FLAGS (\Deleted)`).OK("A001")
 		c[1].C(`A005 FETCH 1 (FLAGS)`).Sxe(`FLAGS \(\\Deleted \\Recent\)`).OK("A005")
-		c[2].C(`B005 FETCH 1 (FLAGS)`).Sxe(`FLAGS \(\)`).OK("B005")
+		c[2].C(`B005 FETCH 1 (FLAGS)`).Sxe(`FLAGS \(\\Recent\)`).OK("B005")
 
 		// Expunge the message from origin; the message is now only in destination.
 		c[1].C(`B002 EXPUNGE`).OK("B002")
@@ -260,7 +261,7 @@ func TestDeletionFlagPropagation(t *testing.T) {
 		c[2].Cf(`B006 STATUS %v (MESSAGES)`, destination).Sxe("MESSAGES 1").OK("B006")
 
 		// The message in destination still doesn't have the deleted flag.
-		c[2].C(`B005 FETCH 1 (FLAGS)`).Sxe(`FLAGS \(\)`).OK("B005")
+		c[2].C(`B005 FETCH 1 (FLAGS)`).Sxe(`FLAGS \(\\Recent\)`).OK("B005")
 	})
 }
 
@@ -332,9 +333,11 @@ func TestDeletionFlagPropagationMulti(t *testing.T) {
 		// Expect to receive the custom1 flag but not the deleted flag.
 		// The recent flag should only be returned for mbox2.
 		c[2].C(`A007 NOOP`)
+		c[2].S(`* FLAGS (\Deleted \Flagged \Seen custom1)`)
 		c[2].S(`* 1 FETCH (FLAGS (\Recent custom1))`)
 		c[2].Sx(`A007 OK`)
 		c[3].C(`A007 NOOP`)
+		c[3].S(`* FLAGS (\Deleted \Flagged \Seen custom1)`)
 		c[3].S(`* 1 FETCH (FLAGS (custom1))`)
 		c[3].Sx(`A007 OK`)
 

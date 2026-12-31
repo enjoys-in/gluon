@@ -161,9 +161,9 @@ func TestListExtendedRecursiveMatch(t *testing.T) {
 		)
 		c.S(`A006 OK LIST`)
 
+		// Fruit/Banana matches the pattern itself, so Fruit gets no CHILDINFO (RFC 5258 section 3.3).
 		c.C(`A007 LIST (SUBSCRIBED RECURSIVEMATCH) "" "*"`)
 		c.S(
-			`* LIST (\HasChildren \Unmarked) "/" "Fruit" ("CHILDINFO" ("SUBSCRIBED"))`,
 			`* LIST (\HasNoChildren \Subscribed \Unmarked) "/" "Fruit/Banana"`,
 			`* LIST (\HasNoChildren \Subscribed \Unmarked) "/" "INBOX"`,
 		)

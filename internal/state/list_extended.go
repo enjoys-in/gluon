@@ -186,7 +186,12 @@ func (state *State) listSubscribed(
 
 	var existing map[string]*db.MailboxWithAttr
 
+	// Only a descendant that does not match the patterns itself gives its superiors CHILDINFO (RFC 5258 section 3.3).
 	for _, name := range selected {
+		if matchesAnyPattern(matchers, name) {
+			continue
+		}
+
 		for superior := range superiors(name, state.delimiter) {
 			match, ok := matches[superior]
 			if ok && match.ChildInfo != nil {

@@ -954,7 +954,7 @@ func (state *State) flushResponses(ctx context.Context, permitExpunge bool) ([]r
 			return nil, err
 		}
 
-		responses = append(responses, res...)
+		responses = append(responses, state.snap.withFlagsResponses(res)...)
 
 		if dbUpdate != nil {
 			dbUpdates = append(dbUpdates, dbUpdate)
@@ -995,7 +995,7 @@ func (state *State) PushResponder(ctx context.Context, tx db.Transaction, respon
 			}
 		}
 
-		for _, res := range res {
+		for _, res := range state.snap.withFlagsResponses(res) {
 			state.idleCh <- res
 		}
 	}
