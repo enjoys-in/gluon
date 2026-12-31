@@ -413,8 +413,9 @@ func (u *fetch) handle(_ context.Context, snap *snapshot, _ StateID) ([]response
 
 	// When handling any UID command, we should always include the message's UID. Once CONDSTORE is enabled, clients
 	// expect it in every FETCH response.
-	// NOTIFY's FlagChange asks for the UID in each FETCH response (RFC 5465 section 5.1).
-	if u.asUID || condStore || snap.state.NotifyActive() {
+	// NOTIFY's FlagChange asks for the UID in each FETCH response (RFC 5465 section 5.1), and so does IMAP4rev2 for
+	// every unsolicited one (RFC 9051 section 7.5.2).
+	if u.asUID || condStore || snap.state.NotifyActive() || snap.state.IMAP4rev2Enabled() {
 		items = append(items, response.ItemUID(uid))
 	}
 

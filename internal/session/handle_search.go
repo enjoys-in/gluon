@@ -23,6 +23,11 @@ func (s *Session) handleSearch(ctx context.Context, tag string, cmd *command.Sea
 		defer profiling.Stop(ctx, profiling.CmdTypeSearch)
 	}
 
+	// IMAP4rev2 answers every SEARCH with ESEARCH, as if RETURN (ALL) had been given (RFC 9051 section 6.4.4).
+	if s.IMAP4rev2() && len(cmd.Return) == 0 {
+		cmd.Return = []command.SearchReturnOption{command.SearchReturnAll}
+	}
+
 	var decoder *encoding.Decoder
 
 	// RFC 6855: a client that has enabled UTF8=ACCEPT must not name a charset.

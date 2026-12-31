@@ -33,7 +33,7 @@ func (s *Session) handleOther(
 				} else if errors.Is(err, ErrInvalidUTF8MailboxName) {
 					resCh <- response.Bad(tag).WithError(err)
 				} else {
-					resCh <- response.No(tag).WithError(err)
+					resCh <- s.noResponse(tag, err)
 				}
 			}
 		}, logging.Labels{

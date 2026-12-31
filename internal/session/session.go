@@ -138,6 +138,9 @@ type Session struct {
 	// utf8Enabled is set once the client has enabled UTF8=ACCEPT: mailbox names are then UTF-8 in both directions.
 	utf8Enabled bool
 
+	// imap4rev2 is set once the client has enabled IMAP4rev2 (RFC 9051).
+	imap4rev2 atomic.Bool
+
 	// gmailExtension is true if the Gmail X-GM-EXT-1 extension is offered (X-GM-LABELS, X-GM-MSGID, X-GM-THRID).
 	gmailExtension bool
 
@@ -173,7 +176,7 @@ func New(
 	inputCollector := command.NewInputCollector(connReader)
 	scanner := rfcparser.NewScannerWithReader(inputCollector)
 
-	caps := []imap.Capability{imap.IMAP4rev1, imap.UNSELECT, imap.UIDPLUS, imap.MOVE, imap.ID, imap.QUOTA, imap.SORT, imap.ThreadReferences, imap.ThreadOrderedSubject, imap.NAMESPACE, imap.CHILDREN, imap.SpecialUse, imap.ListExtended, imap.ListStatus, imap.ESEARCH, imap.LiteralPlus, imap.UNAUTHENTICATE, imap.StatusSize, imap.WITHIN, imap.ESORT, imap.SortDisplay, imap.SEARCHRES, imap.CreateSpecialUse, imap.MULTIAPPEND, imap.UIDBatches, imap.PREVIEW, imap.OBJECTID, imap.QUOTASET, imap.ACL, imap.ACLNewRights, imap.METADATA, imap.BINARY, imap.ENABLE, imap.UTF8Accept, imap.UIDOnly, imap.NOTIFY}
+	caps := []imap.Capability{imap.IMAP4rev1, imap.IMAP4rev2, imap.UNSELECT, imap.UIDPLUS, imap.MOVE, imap.ID, imap.QUOTA, imap.SORT, imap.ThreadReferences, imap.ThreadOrderedSubject, imap.NAMESPACE, imap.CHILDREN, imap.SpecialUse, imap.ListExtended, imap.ListStatus, imap.ESEARCH, imap.LiteralPlus, imap.UNAUTHENTICATE, imap.StatusSize, imap.WITHIN, imap.ESORT, imap.SortDisplay, imap.SEARCHRES, imap.CreateSpecialUse, imap.MULTIAPPEND, imap.UIDBatches, imap.PREVIEW, imap.OBJECTID, imap.QUOTASET, imap.ACL, imap.ACLNewRights, imap.METADATA, imap.BINARY, imap.ENABLE, imap.UTF8Accept, imap.UIDOnly, imap.NOTIFY}
 
 	if !featureFlagProvider.GetFlagValue(unleash.CapabilityKillSwitchMap[string(imap.IDLE)]) {
 		caps = append(caps, imap.IDLE)

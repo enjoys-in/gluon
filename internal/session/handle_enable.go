@@ -17,7 +17,7 @@ var (
 	ErrCharsetWithUTF8        = errors.New("a charset cannot be given once UTF8=ACCEPT is enabled")
 )
 
-// handleEnable enables the capabilities that have to be asked for (RFC 5161): UTF8=ACCEPT, UIDONLY, CONDSTORE and QRESYNC. As the RFC
+// handleEnable enables the capabilities that have to be asked for (RFC 5161): IMAP4rev2, UTF8=ACCEPT, UIDONLY, CONDSTORE and QRESYNC. As the RFC
 // asks, other names are ignored and the response lists what this command enabled.
 func (s *Session) handleEnable(ctx context.Context, tag string, cmd *command.Enable, ch chan response.Response) error {
 	var enabled []imap.Capability
@@ -33,6 +33,12 @@ func (s *Session) handleEnable(ctx context.Context, tag string, cmd *command.Ena
 			s.uidOnly.Store(true)
 
 			enabled = append(enabled, imap.UIDOnly)
+
+		case strings.EqualFold(capability, string(imap.IMAP4rev2)) && !s.imap4rev2.Load():
+			s.state.EnableIMAP4rev2()
+			s.imap4rev2.Store(true)
+
+			enabled = append(enabled, imap.IMAP4rev2)
 		}
 	}
 
@@ -81,9 +87,9 @@ func (s *Session) handleEnable(ctx context.Context, tag string, cmd *command.Ena
 }
 
 // mailboxNameToUTF8 converts a mailbox name from how the client writes it: from modified UTF-7, or from UTF-8 once
-// the client has enabled UTF8=ACCEPT (RFC 6855).
+// the client has enabled UTF8=ACCEPT (RFC 6855) or IMAP4rev2 (RFC 9051).
 func (s *Session) mailboxNameToUTF8(name string) (string, error) {
-	if !s.utf8Enabled {
+	if !s.utf8MailboxNames() {
 		return utf7.Encoding.NewDecoder().String(name)
 	}
 
@@ -102,9 +108,9 @@ func (s *Session) mailboxNameToUTF8(name string) (string, error) {
 }
 
 // mailboxNameFromUTF8 converts a mailbox name to how the client reads it: modified UTF-7, or UTF-8 once the client
-// has enabled UTF8=ACCEPT.
+// has enabled UTF8=ACCEPT or IMAP4rev2.
 func (s *Session) mailboxNameFromUTF8(name string) (string, error) {
-	if s.utf8Enabled {
+	if s.utf8MailboxNames() {
 		return name, nil
 	}
 

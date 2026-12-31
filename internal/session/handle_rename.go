@@ -22,6 +22,10 @@ func (s *Session) handleRename(ctx context.Context, tag string, cmd *command.Ren
 		return err
 	}
 
+	if err := s.checkNewMailboxName(tag, newNameUTF8); err != nil {
+		return err
+	}
+
 	if err := s.state.Rename(ctx, oldNameUTF8, newNameUTF8); err != nil {
 		return err
 	}

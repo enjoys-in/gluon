@@ -12,7 +12,7 @@ func TestUnauthenticate(t *testing.T) {
 		c.C("A002 SELECT Work").OK("A002")
 
 		c.C("A003 UNAUTHENTICATE")
-		c.S(`A003 OK [CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 LITERAL+ SASL-IR STARTTLS] UNAUTHENTICATE`)
+		c.S(`A003 OK [CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ SASL-IR STARTTLS] UNAUTHENTICATE`)
 
 		// The session is back in the not authenticated state.
 		c.C("A004 SELECT Work").NO("A004")
@@ -20,7 +20,7 @@ func TestUnauthenticate(t *testing.T) {
 		c.C("A006 UNAUTHENTICATE").BAD("A006")
 
 		c.C("A007 CAPABILITY")
-		c.S(`* CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 LITERAL+ SASL-IR STARTTLS`)
+		c.S(`* CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ SASL-IR STARTTLS`)
 		c.OK("A007")
 
 		// The same connection can log in again.
@@ -77,7 +77,7 @@ func TestUnauthenticateRejectsArguments(t *testing.T) {
 func TestUnauthenticateAdvertisedAfterLogin(t *testing.T) {
 	runOneToOneTest(t, defaultServerOptions(t), func(c *testConnection, _ *testSession) {
 		c.C("A001 CAPABILITY")
-		c.S(`* CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 LITERAL+ SASL-IR STARTTLS`)
+		c.S(`* CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ SASL-IR STARTTLS`)
 		c.OK("A001")
 
 		c.C("A002 LOGIN user pass").OK("A002")

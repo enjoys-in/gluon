@@ -30,6 +30,10 @@ func (r *fetch) WithItems(items ...Item) *fetch {
 }
 
 func (r *fetch) Send(s Session) error {
+	if isIMAP4rev2(s) {
+		r = withoutRecentFlag(r)
+	}
+
 	if isUIDOnly(s) {
 		return s.WriteResponse(r.uidFetchString())
 	}

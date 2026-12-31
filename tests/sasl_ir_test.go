@@ -22,7 +22,7 @@ func TestSASLIRAdvertisedWithAuthenticate(t *testing.T) {
 func TestSASLIRNotAdvertisedWhenAuthenticateIsDisabled(t *testing.T) {
 	runOneToOneTest(t, defaultServerOptions(t, withDisableIMAPAuthenticate()), func(c *testConnection, _ *testSession) {
 		c.C("A001 CAPABILITY")
-		c.S(`* CAPABILITY ID IDLE IMAP4rev1 LITERAL+ STARTTLS`)
+		c.S(`* CAPABILITY ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ STARTTLS`)
 		c.OK("A001")
 
 		c.C("A002 AUTHENTICATE PLAIN " + base64AuthString("user", "pass")).BAD("A002")

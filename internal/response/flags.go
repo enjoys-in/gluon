@@ -20,6 +20,10 @@ func (r *flags) WithFlags(fs imap.FlagSet) *flags {
 }
 
 func (r *flags) Send(s Session) error {
+	if isIMAP4rev2(s) && r.flags.ContainsUnchecked(imap.FlagRecentLowerCase) {
+		return Flags().WithFlags(r.flags.Remove(imap.FlagRecent)).Send(s)
+	}
+
 	return s.WriteResponse(r.String())
 }
 

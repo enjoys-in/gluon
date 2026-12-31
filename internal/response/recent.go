@@ -18,6 +18,10 @@ func (r *recent) WithCount(n uint32) *recent {
 }
 
 func (r *recent) Send(s Session) error {
+	if isIMAP4rev2(s) {
+		return nil
+	}
+
 	return s.WriteResponse(r.String())
 }
 

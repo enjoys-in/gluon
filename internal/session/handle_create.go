@@ -27,6 +27,10 @@ func (s *Session) handleCreate(ctx context.Context, tag string, cmd *command.Cre
 		return ErrCreateInbox
 	}
 
+	if err := s.checkNewMailboxName(tag, nameUTF8); err != nil {
+		return err
+	}
+
 	// RFC 6154 CREATE-SPECIAL-USE Extension
 	specialUse, err := validateSpecialUse(cmd.SpecialUse)
 	if err != nil {

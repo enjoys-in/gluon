@@ -44,21 +44,23 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 			return err
 		}
 
-		// A server that offers CONDSTORE has to tell the client that the previous mailbox was closed (RFC 7162 section 3.2.11).
-		if mailbox.ClosedPrevious() && s.condStoreAvailable {
+		// A server that offers CONDSTORE has to tell the client that the previous mailbox was closed (RFC 7162 section 3.2.11),
+		// and so does IMAP4rev2 (RFC 9051 section 6.3.2).
+		if mailbox.ClosedPrevious() && (s.condStoreAvailable || s.IMAP4rev2()) {
 			ch <- response.Ok().WithItems(response.ItemClosed()).WithMessage("Previous mailbox closed")
 		}
 
 		ch <- response.Flags().WithFlags(flags)
 		ch <- response.Exists().WithCount(imap.SeqID(uint32(mailbox.Count())))
 		ch <- response.Recent().WithCount(uint32(mailbox.GetMessagesWithFlagCount(imap.FlagRecent)))
-		ch <- response.Ok().WithItems(response.ItemPermanentFlags(mailbox.AnnouncePermanentFlags(s.permanentFlags(rights, permFlags)))).WithMessage("Flags permitted")
+		ch <- response.Ok().WithItems(response.ItemPermanentFlags(mailbox.AnnouncePermanentFlags(s.withoutRecentFlag(s.permanentFlags(rights, permFlags))))).WithMessage("Flags permitted")
 		ch <- response.Ok().WithItems(response.ItemUIDNext(uidNext)).WithMessage("Predicted next UID")
 		ch <- response.Ok().WithItems(response.ItemUIDValidity(mailbox.UIDValidity())).WithMessage("UIDs valid")
 		ch <- response.Ok().WithItems(response.ItemMailboxID(mailbox.ObjectID())).WithMessage("Mailbox ID")
 
-		// UNSEEN gives a message sequence number, which a client that enabled UIDONLY does not get (RFC 9586).
-		if unseen, ok := mailbox.GetFirstMessageWithoutFlag(imap.FlagSeen); ok && !s.uidOnly.Load() {
+		// UNSEEN gives a message sequence number, which a client that enabled UIDONLY does not get (RFC 9586). IMAP4rev2
+		// removed it (RFC 9051 appendix E).
+		if unseen, ok := mailbox.GetFirstMessageWithoutFlag(imap.FlagSeen); ok && !s.uidOnly.Load() && !s.IMAP4rev2() {
 			ch <- response.Ok().WithItems(response.ItemUnseen(uint32(unseen.Seq))).WithMessage("Unseen messages")
 		}
 
@@ -89,6 +91,10 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 	}
 
 	s.selectedRights = rights
+
+	if err := s.sendSelectedList(ctx, nameUTF8, ch); err != nil {
+		return err
+	}
 
 	ch <- response.Ok(tag).WithItems(response.ItemReadOnly()).WithMessage("EXAMINE")
 

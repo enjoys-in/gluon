@@ -58,6 +58,9 @@ type State struct {
 	// qresync indicates whether the client enabled QRESYNC (RFC 7162) in this session.
 	qresync atomic.Bool
 
+	// imap4rev2 indicates whether the client enabled IMAP4rev2 (RFC 9051) in this session.
+	imap4rev2 atomic.Bool
+
 	// aclEnforcement hides mailboxes the user may not list (RFC 4314).
 	aclEnforcement atomic.Bool
 

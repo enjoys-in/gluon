@@ -47,7 +47,7 @@ func runOAuthLoginTest(t *testing.T, tests func(c *testConnection, s *testSessio
 func TestOAuthLoginWithOAuthBearer(t *testing.T) {
 	runOAuthLoginTest(t, func(c *testConnection, _ *testSession) {
 		c.C("A001 CAPABILITY")
-		c.S(`* CAPABILITY AUTH=OAUTHBEARER AUTH=PLAIN AUTH=XOAUTH2 ID IDLE IMAP4rev1 LITERAL+ SASL-IR STARTTLS`)
+		c.S(`* CAPABILITY AUTH=OAUTHBEARER AUTH=PLAIN AUTH=XOAUTH2 ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ SASL-IR STARTTLS`)
 		c.OK("A001")
 
 		c.C("A002 AUTHENTICATE OAUTHBEARER " + oauthBearer("user", testBearerToken))
@@ -128,7 +128,7 @@ func TestOAuthLoginIsOffByDefault(t *testing.T) {
 		s.conns[s.userIDs["user"]].SetBearerToken(testBearerToken)
 
 		c.C("A001 CAPABILITY")
-		c.S(`* CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 LITERAL+ SASL-IR STARTTLS`)
+		c.S(`* CAPABILITY AUTH=PLAIN ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ SASL-IR STARTTLS`)
 		c.OK("A001")
 
 		c.C("A002 AUTHENTICATE OAUTHBEARER " + oauthBearer("user", testBearerToken)).BAD("A002")
@@ -142,7 +142,7 @@ func TestOAuthLoginIsOffWhenAuthenticateIsDisabled(t *testing.T) {
 		s.conns[s.userIDs["user"]].SetBearerToken(testBearerToken)
 
 		c.C("A001 CAPABILITY")
-		c.S(`* CAPABILITY ID IDLE IMAP4rev1 LITERAL+ STARTTLS`)
+		c.S(`* CAPABILITY ID IDLE IMAP4rev1 IMAP4rev2 LITERAL+ STARTTLS`)
 		c.OK("A001")
 
 		c.C("A002 AUTHENTICATE XOAUTH2 " + xoauth2("user", testBearerToken)).BAD("A002")

@@ -30,7 +30,7 @@ func (s *Session) gmailLabelsFetchContext(ctx context.Context, cmd *command.Fetc
 	for _, attribute := range cmd.Attributes {
 		switch attribute.(type) {
 		case *command.FetchAttributeGmailLabels:
-			utf8 = s.utf8Enabled
+			utf8 = s.utf8MailboxNames()
 
 		case *command.FetchAttributeGmailMsgID, *command.FetchAttributeGmailThrID:
 
@@ -90,7 +90,7 @@ func (s *Session) decodeGmailLabelsSearchKeys(keys []command.SearchKey) error {
 // gmailLabelToUTF8 converts a label from how the client writes it, like a mailbox name. A label that is not valid
 // modified UTF-7, such as "R&D" from a client that does not encode labels, is taken as it is.
 func (s *Session) gmailLabelToUTF8(label string) string {
-	if s.utf8Enabled {
+	if s.utf8MailboxNames() {
 		return label
 	}
 
