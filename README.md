@@ -99,9 +99,9 @@ connector returns decide what a user may do in them.
 `go test ./...` (cgo, for SQLite). `benchmarks/imaptest/run-wsl.sh` runs Dovecot ImapTest against `./demo`; the
 results and the known conformance gaps are in `benchmarks/imaptest/RESULTS.md`.
 
-ImapTest's scripted tests: 59 of 63 pass against a demo with `WithDisableAppendValidation()` (11 more are skipped
-because they need a capability Gluon does not advertise). The other 4 fail by decision or because the test disagrees
-with the RFC: CREATE subscribing the new mailbox (subscribe, listext), UIDBATCHES ranges written highest first as
+ImapTest's scripted tests: 60 of 64 pass against a demo with `WithDisableAppendValidation()`, `notify` included (10
+more are skipped because they need a capability Gluon does not advertise). The other 4 fail by decision or because the
+test disagrees with the RFC: CREATE subscribing the new mailbox (subscribe, listext), UIDBATCHES ranges written highest first as
 RFC 10022 does, and an empty BINARY part sent as `""` instead of `{0}`.
 
 Conformance fixes over upstream, all checked by ImapTest:

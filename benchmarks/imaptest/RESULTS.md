@@ -24,6 +24,9 @@ appended. fetch-body-mime, fetch-binary-mime and the fetch-body-message-rfc822 t
 
 Still failing with `lenient`: subscribe, listext, uidbatches and append-binary, for the reasons in the table below.
 
+With NOTIFY advertised (branch `feat/notify`) the `notify` test runs too and passes: `lenient` 60 pass, 4 fail,
+10 skipped; `default` 35 pass, 29 fail, 10 skipped.
+
 ## Re-run after the conformance fixes (2026-12-31, branch `fix/imaptest-conformance`, at `3045d11`)
 
 | demo build | pass | fail | skipped |
