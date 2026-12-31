@@ -8,6 +8,87 @@
 <a href="LICENSE"><img src="https://img.shields.io/github/license/ProtonMail/gluon.svg" alt="License"></a>
 </p>
 
+# This fork (enjoys-in/gluon)
+
+A fork of [ProtonMail/gluon](https://github.com/ProtonMail/gluon) for running Gluon as a general IMAP server behind
+your own backend (the "connector"). It tracks upstream `dev` and adds the following. Every behaviour that is not part of
+standard IMAP is opt-in.
+
+## Capabilities
+
+Always advertised (after login unless noted):
+
+| Area | Capabilities |
+|---|---|
+| Base | `IMAP4rev1` `IDLE` `UNSELECT` `UIDPLUS` `MOVE` `ID` `NAMESPACE` `ENABLE` |
+| Login | `AUTH=PLAIN` `SASL-IR` `LITERAL+` `STARTTLS` (before login), `UNAUTHENTICATE` |
+| Mailboxes | `CHILDREN` `SPECIAL-USE` `CREATE-SPECIAL-USE` `LIST-EXTENDED` `LIST-STATUS` `STATUS=SIZE` `OBJECTID` |
+| Search and sort | `ESEARCH` `SEARCHRES` `WITHIN` `SORT` `ESORT` `SORT=DISPLAY` `THREAD=REFERENCES` `THREAD=ORDEREDSUBJECT` |
+| Messages | `MULTIAPPEND` `BINARY` `PREVIEW` `UTF8=ACCEPT` `UIDONLY` `UIDBATCHES` |
+| Sync | `CONDSTORE` `QRESYNC` (RFC 7162) |
+| Quota | `QUOTA` `QUOTASET` |
+| Rights and metadata | `ACL` `RIGHTS=texk` `METADATA` |
+
+Advertised only with a server option:
+
+| Option | Adds |
+|---|---|
+| `WithOAuthLogin()` | `AUTH=OAUTHBEARER` `AUTH=XOAUTH2` (the connector checks the token with `AuthorizeToken`) |
+| `WithLoginRequiresTLS()` | `LOGINDISABLED` until STARTTLS, and refuses LOGIN/AUTHENTICATE in clear text |
+| `WithMessageLimit(n)` | `MESSAGELIMIT=n` (RFC 9738): a command processes at most n messages |
+| `WithGmailExtension()` | `X-GM-EXT-1`: `X-GM-LABELS` in FETCH, STORE, SEARCH, SORT and THREAD |
+
+Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `NOTIFY`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-METADATA`,
+`SAVELIMIT`, `JMAPACCESS`, SCRAM logins.
+
+## Server options added by the fork
+
+| Option | Effect |
+|---|---|
+| `WithOAuthLogin()` | OAuth 2.0 bearer login, see above. |
+| `WithLoginRequiresTLS()` | No password login before TLS. |
+| `WithMessageLimit(n)` | RFC 9738 message limit. Opt-in: a client that does not know it only sees the newest n messages. |
+| `WithDisableIMAPUnauthenticate()` | Turns UNAUTHENTICATE off. |
+| `WithDisableAppendValidation()` | APPEND stores messages that fail the RFC 5322 header checks (old mail without `Date`, for imports). By default they are refused with `NO`. |
+| `WithNamespaces(imap.Namespaces)` | What NAMESPACE lists (personal, other users, shared). Default: `(("" "/")) NIL NIL`. |
+| `WithACLEnforcement()` | Commands check the rights from `GetMyMailboxRights` (RFC 4314 section 4) and answer `NO [NOPERM]` when a right is missing. By default rights are only reported. |
+| `WithGmailExtension()` | Gmail labels, see above. |
+| `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
+
+## The connector
+
+Your backend implements `connector.Connector`. Besides upstream's methods, the fork requires: `AuthorizeToken`,
+`CreateMessages`, `CreateSpecialUseMailbox`, `SetMailboxSubscribed`, `AddOrUpdateMessageFlags`, `RemoveMessageFlags`,
+`SearchMessages`, `GetQuota`, `GetQuotaRoot`, `SetQuotaLimits`, `GetMailboxACL`, `SetMailboxACL`, `ListMailboxRights`,
+`GetMyMailboxRights`, `GetMetadata`, `SetMetadata`. `connector.Dummy` implements all of them and is the reference.
+
+Optional interfaces, found by type assertion (a connector without them keeps compiling):
+
+| Interface | Used for |
+|---|---|
+| `connector.GmailLabelConnector` | Gmail labels (`MarkMessagesWithGmailLabels`, `GetGmailLabels`, `GetGmailLabelMailboxID`). Labels mean whatever your backend says. |
+| `connector.NamespaceConnector` | Namespaces per user (`GetNamespaces`), e.g. shared mailboxes only for users who have shares. |
+
+Shared and other users' mailboxes are ordinary mailboxes the connector creates under the prefixes it gives in
+NAMESPACE (for example `Shared/Support`); Gluon hardcodes no prefix. With `WithACLEnforcement()`, the rights the
+connector returns decide what a user may do in them.
+
+## Storage
+
+- Database schema v5: v4 stores remote message IDs as text, v5 adds mod-sequences for CONDSTORE/QRESYNC. Migrations
+  run when a user is loaded. An older Gluon refuses a migrated database.
+- Message files are kept in subfolders (`<user dir>/<first 2 characters of the id>/<id>`). A store written by an older
+  Gluon is moved into this layout in the background, one file at a time. Do not downgrade afterwards: an older Gluon
+  only reads the flat layout.
+- SQLite: 8 MB page cache; new databases use incremental auto-vacuum and reclaim the space of deleted mail right away.
+- Message bodies keep the `X-Pm-Gluon-Id` header Gluon adds: it is how Gluon recognises a message a client appends
+  again (copy or move between folders by download and re-upload).
+
+## Testing
+
+`go test ./...` (cgo, for SQLite). `benchmarks/imaptest/run-wsl.sh` runs Dovecot ImapTest against `./demo`; the
+results and the known conformance gaps are in `benchmarks/imaptest/RESULTS.md`.
+
 # Demo
 
 The demo server can be started with:
