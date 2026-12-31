@@ -22,10 +22,11 @@ import (
 )
 
 type Client struct {
-	db    *sql.DB
-	lock  sync.RWMutex
-	debug bool
-	trace bool
+	db     *sql.DB
+	lock   sync.RWMutex
+	debug  bool
+	trace  bool
+	vacuum bool
 }
 
 func NewClient(dir string, userID string, debug, trace bool) (*Client, bool, error) {
@@ -58,7 +59,7 @@ func (c *Client) Init(ctx context.Context, generator imap.UIDValidityGenerator) 
 		return fmt.Errorf("failed to enable db pragma: %w", err)
 	}
 
-	return c.wrapTx(ctx, func(ctx context.Context, tx *sql.Tx, entry *logrus.Entry) error {
+	if err := c.wrapTx(ctx, func(ctx context.Context, tx *sql.Tx, entry *logrus.Entry) error {
 		entry.Debugf("Running database migrations")
 		var qw utils.QueryWrapper = &utils.TXWrapper{
 			TX: tx,
@@ -76,8 +77,60 @@ func (c *Client) Init(ctx context.Context, generator imap.UIDValidityGenerator) 
 		}
 
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+
+	return c.reclaimSpace(ctx)
 }
+
+// reclaimSpace gives the pages of deleted rows back to the disk. A database made before auto_vacuum was set is rebuilt
+// once with VACUUM if the client was built with Vacuum(): SQLite only changes auto_vacuum of a database that way.
+func (c *Client) reclaimSpace(ctx context.Context) error {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+
+	mode, err := utils.MapQueryRow[int](ctx, utils.DBWrapper{DB: c.db}, "PRAGMA auto_vacuum")
+	if err != nil {
+		return err
+	}
+
+	switch {
+	case mode == sqliteAutoVacuumNone && c.vacuum:
+		_, err = c.db.ExecContext(ctx, "VACUUM")
+
+	case mode == sqliteAutoVacuumIncremental:
+		err = c.incrementalVacuum(ctx)
+	}
+
+	return err
+}
+
+// incrementalVacuum frees the pages one step at a time, so it has to be stepped to the end: Exec steps only once.
+func (c *Client) incrementalVacuum(ctx context.Context) error {
+	rows, err := c.db.QueryContext(ctx, "PRAGMA incremental_vacuum")
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+	}
+
+	return rows.Err()
+}
+
+// reclaimFreePages runs after a commit that deleted rows, with the write lock held. It is best effort: the pages stay
+// free inside the file and are reused if it fails.
+func (c *Client) reclaimFreePages(ctx context.Context) {
+	_ = c.incrementalVacuum(ctx)
+}
+
+const (
+	sqliteAutoVacuumNone        = 0
+	sqliteAutoVacuumIncremental = 2
+)
 
 func (c *Client) Read(ctx context.Context, op func(context.Context, db.ReadOnly) error) error {
 	c.lock.RLock()
@@ -119,7 +172,15 @@ func (c *Client) Read(ctx context.Context, op func(context.Context, db.ReadOnly)
 func (c *Client) Write(ctx context.Context, op func(context.Context, db.Transaction) error) error {
 	var hooks commitHooks
 
-	return c.wrapTxAndRunHooks(ctx, hooks.run, func(ctx context.Context, tx *sql.Tx, entry *logrus.Entry) error {
+	afterCommit := func() {
+		hooks.run()
+
+		if hooks.freedPages {
+			c.reclaimFreePages(ctx)
+		}
+	}
+
+	return c.wrapTxAndRunHooks(ctx, afterCommit, func(ctx context.Context, tx *sql.Tx, entry *logrus.Entry) error {
 
 		var qw utils.QueryWrapper = &utils.TXWrapper{
 			TX: tx,
@@ -245,8 +306,9 @@ func (c *Client) Close() error {
 }
 
 type Builder struct {
-	debug bool
-	trace bool
+	debug  bool
+	trace  bool
+	vacuum bool
 }
 
 type Option interface {
@@ -275,6 +337,18 @@ func Debug() Option {
 	return &dbDebugOption{}
 }
 
+type dbVacuumOption struct{}
+
+func (dbVacuumOption) apply(builder *Builder) {
+	builder.vacuum = true
+}
+
+// Vacuum rebuilds a database made before auto_vacuum was turned on, once, when its user is loaded. This can take a few
+// seconds for a large database and needs free disk space about the size of the file.
+func Vacuum() Option {
+	return &dbVacuumOption{}
+}
+
 func NewBuilder(options ...Option) db.ClientInterface {
 	builder := &Builder{
 		debug: false,
@@ -289,7 +363,14 @@ func NewBuilder(options ...Option) db.ClientInterface {
 }
 
 func (b Builder) New(dir string, userID string) (db.Client, bool, error) {
-	return NewClient(dir, userID, b.debug, b.trace)
+	client, isNew, err := NewClient(dir, userID, b.debug, b.trace)
+	if err != nil {
+		return nil, false, err
+	}
+
+	client.vacuum = b.vacuum
+
+	return client, isNew, nil
 }
 
 func (Builder) Delete(dir string, userID string) error {
@@ -313,7 +394,8 @@ func pathExists(path string) (bool, error) {
 func getDatabaseConn(dir, userID, path string) string {
 	// We need to escape special characters in the db path, such as #
 	escapedPath := url.PathEscape(path)
-	return fmt.Sprintf("file:%v?cache=shared&_fk=1&_journal=WAL", escapedPath)
+	// auto_vacuum only takes effect for a new database; an existing one keeps its mode until it is rebuilt with VACUUM.
+	return fmt.Sprintf("file:%v?cache=shared&_fk=1&_journal=WAL&_cache_size=-8000&_auto_vacuum=incremental", escapedPath)
 }
 
 func TestUpdateDBVersion(ctx context.Context, dbPath, userID string, version int) error {

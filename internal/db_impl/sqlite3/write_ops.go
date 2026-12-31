@@ -24,6 +24,9 @@ type writeOps struct {
 // commitHooks collects the functions that are called after the transaction was committed.
 type commitHooks struct {
 	fns []func()
+
+	// freedPages is set when the transaction deleted messages or a mailbox.
+	freedPages bool
 }
 
 func (h *commitHooks) run() {
@@ -207,6 +210,8 @@ func (w writeOps) DeleteMailboxWithRemoteID(ctx context.Context, mboxID imap.Mai
 		if _, err = utils.ExecQuery(ctx, w.qw, query); err != nil {
 			return err
 		}
+
+		w.hooks.freedPages = true
 	}
 	{
 		query := fmt.Sprintf("DELETE FROM %v WHERE `%v` = ?",
@@ -243,6 +248,8 @@ func (w writeOps) DeleteMailboxWithRemoteIDSilent(ctx context.Context, mboxID im
 		if _, err = utils.ExecQuery(ctx, w.qw, query); err != nil {
 			errs = append(errs, fmt.Errorf("failed to drop message table: %w", err))
 		}
+
+		w.hooks.freedPages = true
 	}
 	{
 		query := fmt.Sprintf("DELETE FROM %v WHERE `%v` = ?",
@@ -330,6 +337,8 @@ func (w writeOps) RemoveMessagesFromMailbox(
 	mboxID imap.InternalMailboxID,
 	messageIDs []imap.InternalMessageID,
 ) (imap.ModSeq, error) {
+	w.hooks.freedPages = true
+
 	type removed struct {
 		messageID imap.InternalMessageID
 		uid       imap.UID
@@ -752,6 +761,8 @@ func (w writeOps) MarkMessageAsDeletedWithRemoteID(ctx context.Context, id imap.
 }
 
 func (w writeOps) DeleteMessages(ctx context.Context, ids []imap.InternalMessageID) error {
+	w.hooks.freedPages = true
+
 	for _, chunk := range xslices.Chunk(ids, db.ChunkLimit) {
 		query := fmt.Sprintf(
 			"DELETE FROM %v WHERE `%v` IN (%v)",

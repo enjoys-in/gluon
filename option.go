@@ -10,6 +10,7 @@ import (
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/imap/connectioncounter"
 	"github.com/ProtonMail/gluon/imap/connectionlimiter"
+	"github.com/ProtonMail/gluon/internal/db_impl/sqlite3"
 	"github.com/ProtonMail/gluon/internal/unleash"
 	limits2 "github.com/ProtonMail/gluon/limits"
 	"github.com/ProtonMail/gluon/observability"
@@ -257,6 +258,19 @@ func (withDisableAppendValidation) config(builder *serverBuilder) {
 // refused with NO.
 func WithDisableAppendValidation() Option {
 	return &withDisableAppendValidation{}
+}
+
+type withDatabaseVacuum struct{}
+
+func (withDatabaseVacuum) config(builder *serverBuilder) {
+	builder.dbCI = sqlite3.NewBuilder(sqlite3.Vacuum())
+}
+
+// WithDatabaseVacuum rebuilds each user's database once, when the user is loaded, if it was made before Gluon gave the
+// space of deleted messages back to the disk. Databases made since then do that on their own. The rebuild can take a
+// few seconds for a large database and needs free disk space about the size of the file. WithDBClient replaces it.
+func WithDatabaseVacuum() Option {
+	return &withDatabaseVacuum{}
 }
 
 type withMessageLimit struct {
