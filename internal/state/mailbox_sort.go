@@ -276,10 +276,17 @@ func extractSortAddress(addr string) string {
 		return ""
 	}
 
-	if addresses, err := rfc5322.ParseAddressList(addr); err == nil && len(addresses) > 0 {
-		mailbox, _, _ := strings.Cut(addresses[0].Address, "@")
+	// A group's first ENVELOPE address is its start marker, whose mailbox is the group name.
+	if groups, err := rfc5322.ParseAddressGroups(addr); err == nil && len(groups) > 0 {
+		if groups[0].IsGroup {
+			return strings.ToLower(groups[0].Name)
+		}
 
-		return strings.ToLower(mailbox)
+		if len(groups[0].Addresses) > 0 {
+			mailbox, _, _ := strings.Cut(groups[0].Addresses[0].Address, "@")
+
+			return strings.ToLower(mailbox)
+		}
 	}
 
 	// An address list that does not parse: take what is between < and >, or the whole value.

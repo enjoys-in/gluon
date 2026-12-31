@@ -49,3 +49,18 @@ func TestSortDateFallsBackToInternalDate(t *testing.T) {
 		c.C(`A004 SORT (ARRIVAL) UTF-8 ALL`).S(`* SORT 2 4 1 3 5`).OK(`A004`)
 	})
 }
+
+// A group sorts by its name, the mailbox of its first ENVELOPE address (ImapTest sort-addresses).
+func TestSortCcGroupSortsByItsName(t *testing.T) {
+	runOneToOneTestWithAuth(t, defaultServerOptions(t), func(c *testConnection, s *testSession) {
+		mboxID := s.mailboxCreated("user", []string{"Sorted"})
+
+		for _, cc := range []string{`user2@domain2.org (foo bar)`, `user2: blah@domain1.org;`, `user1@domain1.org`} {
+			s.messageCreated("user", mboxID, []byte("From: a@example.com\r\nCc: "+cc+"\r\nDate: 01 Jan 2026 10:00:00 +0000\r\nSubject: s\r\n\r\nbody\r\n"), time.Now())
+		}
+
+		c.C(`A001 SELECT Sorted`).OK(`A001`)
+		c.C(`A002 SORT (CC) US-ASCII ALL`).S(`* SORT 3 1 2`).OK(`A002`)
+		c.C(`A003 SORT (REVERSE CC) US-ASCII ALL`).S(`* SORT 1 2 3`).OK(`A003`)
+	})
+}
