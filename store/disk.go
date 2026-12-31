@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/pierrec/lz4/v4"
@@ -23,6 +24,11 @@ type onDiskStore struct {
 	gcm      cipher.AEAD
 	sem      *Semaphore
 	fallback Fallback
+
+	moveLock     sync.RWMutex
+	moveStop     chan struct{}
+	moveDone     chan struct{}
+	moveStopOnce sync.Once
 }
 
 func NewCipher(pass []byte) (cipher.AEAD, error) {
@@ -58,7 +64,183 @@ func NewOnDiskStore(path string, pass []byte, opt ...Option) (Store, error) {
 		opt.config(store)
 	}
 
+	hasFlat, err := hasFlatMessages(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if hasFlat {
+		store.moveStop = make(chan struct{})
+		store.moveDone = make(chan struct{})
+
+		go func() {
+			defer close(store.moveDone)
+
+			store.moveToSubfolders()
+		}()
+	}
+
 	return store, nil
+}
+
+// messagePath returns where a message is stored: in a subfolder named after the first two characters of its ID.
+func messagePath(dir string, messageID imap.InternalMessageID) string {
+	id := messageID.String()
+
+	return filepath.Join(dir, id[:2], id)
+}
+
+func flatMessagePath(dir string, messageID imap.InternalMessageID) string {
+	return filepath.Join(dir, messageID.String())
+}
+
+func flatMessageID(entry fs.DirEntry) (imap.InternalMessageID, bool) {
+	if entry.IsDir() {
+		return imap.InternalMessageID{}, false
+	}
+
+	messageID, err := imap.InternalMessageIDFromString(entry.Name())
+	if err != nil || messageID.String() != entry.Name() {
+		return imap.InternalMessageID{}, false
+	}
+
+	return messageID, true
+}
+
+func hasFlatMessages(dir string) (bool, error) {
+	root, err := os.Open(dir)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+
+	for {
+		entries, err := root.ReadDir(1024)
+
+		for _, entry := range entries {
+			if _, ok := flatMessageID(entry); ok {
+				return true, nil
+			}
+		}
+
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+	}
+}
+
+// moveToSubfolders moves messages stored by the old flat layout into their subfolder, in the background.
+// A message left behind (interrupted, stopped or failed move) is still served from the flat layout and moved on the next open.
+func (c *onDiskStore) moveToSubfolders() {
+	root, err := os.Open(c.path)
+	if err != nil {
+		return
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+
+	for {
+		entries, err := root.ReadDir(1024)
+
+		for _, entry := range entries {
+			select {
+			case <-c.moveStop:
+				return
+
+			default:
+			}
+
+			if messageID, ok := flatMessageID(entry); ok {
+				c.moveToSubfolder(messageID)
+			}
+		}
+
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (c *onDiskStore) moveToSubfolder(messageID imap.InternalMessageID) {
+	c.moveLock.Lock()
+	defer c.moveLock.Unlock()
+
+	flat, target := flatMessagePath(c.path, messageID), messagePath(c.path, messageID)
+
+	if _, err := os.Lstat(target); err == nil {
+		_ = os.Remove(flat)
+		return
+	}
+
+	if err := os.Rename(flat, target); errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err == nil {
+			_ = os.Rename(flat, target)
+		}
+	}
+}
+
+func (c *onDiskStore) moving() bool {
+	if c.moveDone == nil {
+		return false
+	}
+
+	select {
+	case <-c.moveDone:
+		return false
+
+	default:
+		return true
+	}
+}
+
+func (c *onDiskStore) createMessageFile(messageID imap.InternalMessageID) (*os.File, error) {
+	c.moveLock.RLock()
+	defer c.moveLock.RUnlock()
+
+	path := messagePath(c.path, messageID)
+
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, err
+		}
+
+		file, err = os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	}
+
+	return file, err
+}
+
+func (c *onDiskStore) openMessageFile(messageID imap.InternalMessageID) (*os.File, error) {
+	file, err := os.Open(messagePath(c.path, messageID))
+	if errors.Is(err, fs.ErrNotExist) {
+		if flat, flatErr := os.Open(flatMessagePath(c.path, messageID)); flatErr == nil {
+			return flat, nil
+		}
+	}
+
+	return file, err
+}
+
+func (c *onDiskStore) removeMessageFile(messageID imap.InternalMessageID) error {
+	c.moveLock.RLock()
+	defer c.moveLock.RUnlock()
+
+	err := os.Remove(messagePath(c.path, messageID))
+	if err == nil && !c.moving() {
+		return nil
+	}
+
+	if flatErr := os.Remove(flatMessagePath(c.path, messageID)); flatErr == nil {
+		return nil
+	}
+
+	return err
 }
 
 const (
@@ -67,18 +249,12 @@ const (
 )
 
 func (c *onDiskStore) Set(messageID imap.InternalMessageID, in io.Reader) error {
-	if err := os.MkdirAll(c.path, 0o700); err != nil {
-		return err
-	}
-
 	if c.sem != nil {
 		c.sem.Lock()
 		defer c.sem.Unlock()
 	}
 
-	fullPath := filepath.Join(c.path, messageID.String())
-
-	file, err := os.OpenFile(fullPath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
+	file, err := c.createMessageFile(messageID)
 	if err != nil {
 		return err
 	}
@@ -181,7 +357,11 @@ func (c *onDiskStore) Get(messageID imap.InternalMessageID) ([]byte, error) {
 		defer c.sem.Unlock()
 	}
 
-	file, err := os.Open(filepath.Join(c.path, messageID.String()))
+	// Held until the file is closed: a file open on Windows cannot be moved.
+	c.moveLock.RLock()
+	defer c.moveLock.RUnlock()
+
+	file, err := c.openMessageFile(messageID)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +495,7 @@ func (c *onDiskStore) Delete(messageIDs ...imap.InternalMessageID) error {
 	}
 
 	for _, messageID := range messageIDs {
-		if err := os.Remove(filepath.Join(c.path, messageID.String())); err != nil {
+		if err := c.removeMessageFile(messageID); err != nil {
 			return err
 		}
 	}
@@ -329,20 +509,23 @@ func (c *onDiskStore) List() ([]imap.InternalMessageID, error) {
 		defer c.sem.Unlock()
 	}
 
+	c.moveLock.RLock()
+	defer c.moveLock.RUnlock()
+
 	var ids []imap.InternalMessageID
 
-	if err := filepath.Walk(c.path, func(path string, info fs.FileInfo, err error) error {
+	if err := filepath.WalkDir(c.path, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 
-		if info.IsDir() {
+		if entry.IsDir() {
 			return nil
 		}
 
-		id, err := imap.InternalMessageIDFromString(info.Name())
+		id, err := imap.InternalMessageIDFromString(entry.Name())
 		if err != nil {
-			logrus.WithError(err).Errorf("Invalid id file in cache: %v", info.Name())
+			logrus.WithError(err).Errorf("Invalid id file in cache: %v", entry.Name())
 			return nil
 		}
 
@@ -357,6 +540,11 @@ func (c *onDiskStore) List() ([]imap.InternalMessageID, error) {
 }
 
 func (c *onDiskStore) Close() error {
+	if c.moveStop != nil {
+		c.moveStopOnce.Do(func() { close(c.moveStop) })
+		<-c.moveDone
+	}
+
 	return nil
 }
 
