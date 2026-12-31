@@ -11,8 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The connector learns which RemoveMessagesFromMailbox and AddMessagesToMailbox calls only re-add a message (a
-// deduped APPEND, a COPY into a mailbox that has the message), so it can tell them from an EXPUNGE or a new copy.
+// The connector learns which AddMessagesToMailbox calls only re-add a message (a deduped APPEND, a COPY into a
+// mailbox that has the message), so it can tell them from a new copy. The removal before such a re-add stays in
+// gluon's database (upstream BRIDGE-704): the connector is never asked to remove the message, unlike an EXPUNGE.
 func TestConnectorToldOfReAddedMessages(t *testing.T) {
 	builder := &reAddRecordingConnectorBuilder{}
 
@@ -25,17 +26,15 @@ func TestConnectorToldOfReAddedMessages(t *testing.T) {
 		c.doAppend(`INBOX`, buildRFC5322TestLiteral(`To: 1@pm.me`)).expect(`OK`)
 		require.Empty(t, conn.calls())
 
-		// The connector returns the same ID again: gluon removes the message and adds it back.
+		// The connector returns the same ID again: gluon removes the message locally and adds it back.
 		c.doAppend(`INBOX`, buildRFC5322TestLiteral(`To: 1@pm.me`)).expect(`OK`)
 		require.Equal(t, []reAddCall{
-			{op: "remove", ids: []imap.MessageID{conn.created.ID}, reAdded: []imap.MessageID{conn.created.ID}},
 			{op: "add", ids: []imap.MessageID{conn.created.ID}, reAdded: []imap.MessageID{conn.created.ID}},
 		}, conn.calls())
 
 		// A COPY into the mailbox that holds the message does the same.
 		c.C(`A002 COPY 1 INBOX`).OK(`A002`)
 		require.Equal(t, []reAddCall{
-			{op: "remove", ids: []imap.MessageID{conn.created.ID}, reAdded: []imap.MessageID{conn.created.ID}},
 			{op: "add", ids: []imap.MessageID{conn.created.ID}, reAdded: []imap.MessageID{conn.created.ID}},
 		}, conn.calls())
 

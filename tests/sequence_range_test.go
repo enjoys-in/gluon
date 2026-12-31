@@ -84,6 +84,20 @@ func TestUIDSequenceRange(t *testing.T) {
 		c.C(`A006 UID FETCH 1:* (FLAGS)`)
 		c.OK(`A006`)
 
+		// return an empty SEARCH result for any UID search key in an empty mailbox
+		for _, cmd := range []string{
+			`UID SEARCH ALL`,
+			`UID SEARCH UID 1`,
+			`UID SEARCH UID *`,
+			`UID SEARCH UID 1:*`,
+			`UID SEARCH UID 1:* SEEN`,
+			`SEARCH UID 1:*`,
+		} {
+			c.C(`A007 ` + cmd)
+			c.S(`* SEARCH`)
+			c.OK(`A007`)
+		}
+
 		c.doAppend(`mbox1`, buildRFC5322TestLiteral(`To: 1@pm.me`)).expect("OK")
 		c.doAppend(`mbox1`, buildRFC5322TestLiteral(`To: 2@pm.me`)).expect("OK")
 		c.doAppend(`mbox1`, buildRFC5322TestLiteral(`To: 3@pm.me`)).expect("OK")
