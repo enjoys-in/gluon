@@ -12,6 +12,7 @@ import (
 	"github.com/ProtonMail/gluon/benchmarks/gluon_bench/reporter"
 	"github.com/ProtonMail/gluon/benchmarks/gluon_bench/timing"
 	"github.com/ProtonMail/gluon/benchmarks/gluon_bench/utils"
+	"github.com/ProtonMail/gluon/connector"
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/internal/hash"
 	"github.com/google/uuid"
@@ -162,6 +163,10 @@ func (n nullIMAPStateWriter) AddFlagsToAllMailboxes(ctx context.Context, flags .
 
 func (n nullIMAPStateWriter) AddPermFlagsToAllMailboxes(ctx context.Context, flags ...string) error {
 	panic("implement me")
+}
+
+func (n nullIMAPStateWriter) GetMailboxMessages(ctx context.Context, mboxID imap.MailboxID) ([]connector.MailboxMessage, error) {
+	return nil, nil
 }
 
 func (n nullIMAPStateWriter) GetSettings(ctx context.Context) (string, bool, error) {

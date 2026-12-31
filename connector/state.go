@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ProtonMail/gluon/imap"
+	"github.com/ProtonMail/gluon/internal/ids"
 )
 
 type IMAPState interface {
@@ -43,7 +44,28 @@ type IMAPStateRead interface {
 	GetMailboxCount(ctx context.Context) (int, error)
 
 	GetMailboxesWithoutAttrib(ctx context.Context) ([]imap.MailboxNoAttrib, error)
+
+	// GetMailboxMessages returns the messages gluon holds in the mailbox, by remote ID, with the flags it stores for
+	// them. A connector compares them with its own store to find what gluon missed (an update that failed, an event
+	// it never got). It fails with ErrNoSuchMailbox when gluon does not know the mailbox.
+	GetMailboxMessages(ctx context.Context, mboxID imap.MailboxID) ([]MailboxMessage, error)
 }
+
+// MailboxMessage is a message gluon holds in a mailbox.
+type MailboxMessage struct {
+	ID imap.MessageID
+
+	// Flags are the message's flags, without \Recent and \Deleted, which gluon keeps per mailbox (see Deleted).
+	Flags imap.FlagSet
+
+	// Deleted is the message's \Deleted flag in this mailbox.
+	Deleted bool
+}
+
+// RecoveryMailboxID is the remote ID of the mailbox gluon keeps messages it could not hand to the connector in. It
+// is gluon's own: GetMailboxesWithoutAttrib lists it, but the connector never created it and must not delete it.
+const RecoveryMailboxID = ids.GluonInternalRecoveryMailboxRemoteID
+
 
 type IMAPStateWrite interface {
 	IMAPStateRead
