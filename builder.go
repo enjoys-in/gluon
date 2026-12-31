@@ -44,8 +44,11 @@ type serverBuilder struct {
 	oauthLogin               bool
 	disableUnauthenticate    bool
 	disableAppendValidation  bool
+	namespaces               imap.Namespaces
+	aclEnforcement           bool
 	messageLimit             int
 	loginRequiresTLS         bool
+	gmailExtension           bool
 	uidValidityGenerator     imap.UIDValidityGenerator
 	panicHandler             async.PanicHandler
 	dbCI                     db.ClientInterface
@@ -146,8 +149,11 @@ func (builder *serverBuilder) build() (*Server, error) {
 		oauthLogin:               builder.oauthLogin,
 		disableUnauthenticate:    builder.disableUnauthenticate,
 		disableAppendValidation:  builder.disableAppendValidation,
+		namespaces:               builder.namespaces,
+		aclEnforcement:           builder.aclEnforcement,
 		messageLimit:             builder.messageLimit,
 		loginRequiresTLS:         builder.loginRequiresTLS,
+		gmailExtension:           builder.gmailExtension,
 		uidValidityGenerator:     builder.uidValidityGenerator,
 		panicHandler:             builder.panicHandler,
 		observabilitySender:      builder.observabilitySender,

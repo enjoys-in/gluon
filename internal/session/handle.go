@@ -181,6 +181,12 @@ func (s *Session) handleAuthenticatedCommand(
 		return ErrNotAuthenticated
 	}
 
+	if s.aclEnforcement {
+		if err := s.checkACL(ctx, tag, cmd); err != nil {
+			return err
+		}
+	}
+
 	switch cmd := cmd.(type) {
 	case *command.Select:
 		// 6.3.1. SELECT Command
@@ -324,6 +330,14 @@ func (s *Session) handleWithMailbox(
 ) (response.Response, error) {
 	if s.uidOnly.Load() && usesSequenceNumbers(cmd) {
 		return response.Bad(tag).WithItems(response.ItemUIDRequired()).WithError(ErrUIDRequired), nil
+	}
+
+	if s.aclEnforcement {
+		var err error
+
+		if mailbox, err = s.checkSelectedACL(ctx, tag, cmd, mailbox); err != nil {
+			return nil, err
+		}
 	}
 
 	switch cmd := cmd.(type) {

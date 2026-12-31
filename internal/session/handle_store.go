@@ -32,6 +32,10 @@ func (s *Session) handleStore(ctx context.Context, tag string, cmd *command.Stor
 		return nil, ErrReadOnly
 	}
 
+	if cmd.DataItem == command.StoreDataItemGmailLabels {
+		return s.handleStoreGmailLabels(ctx, tag, cmd, mailbox, ch)
+	}
+
 	flags, err := validateStoreFlags(cmd.Flags)
 	if err != nil {
 		return response.Bad(tag).WithError(err), nil

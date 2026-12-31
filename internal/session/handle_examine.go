@@ -23,6 +23,11 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 		return err
 	}
 
+	rights, err := s.selectRights(ctx, tag, nameUTF8)
+	if err != nil {
+		return err
+	}
+
 	if err := s.state.Examine(ctx, nameUTF8, func(mailbox *state.Mailbox) error {
 		flags, err := mailbox.Flags(ctx)
 		if err != nil {
@@ -47,7 +52,7 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 		ch <- response.Flags().WithFlags(flags)
 		ch <- response.Exists().WithCount(imap.SeqID(uint32(mailbox.Count())))
 		ch <- response.Recent().WithCount(uint32(mailbox.GetMessagesWithFlagCount(imap.FlagRecent)))
-		ch <- response.Ok().WithItems(response.ItemPermanentFlags(permFlags))
+		ch <- response.Ok().WithItems(response.ItemPermanentFlags(s.permanentFlags(rights, permFlags)))
 		ch <- response.Ok().WithItems(response.ItemUIDNext(uidNext))
 		ch <- response.Ok().WithItems(response.ItemUIDValidity(mailbox.UIDValidity()))
 		ch <- response.Ok().WithItems(response.ItemMailboxID(mailbox.ObjectID()))
@@ -82,6 +87,8 @@ func (s *Session) handleExamine(ctx context.Context, tag string, cmd *command.Ex
 	}); err != nil {
 		return err
 	}
+
+	s.selectedRights = rights
 
 	ch <- response.Ok(tag).WithItems(response.ItemReadOnly()).WithMessage("EXAMINE")
 

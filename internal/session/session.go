@@ -100,6 +100,15 @@ type Session struct {
 	// appendValidationDisabled lets APPEND store messages that fail the RFC 5322 header checks.
 	appendValidationDisabled bool
 
+	// namespaces are the server's namespaces, which the connector can replace per user.
+	namespaces imap.Namespaces
+
+	// aclEnforcement makes commands check the user's rights on the mailboxes they use (RFC 4314).
+	aclEnforcement bool
+
+	// selectedRights holds the user's rights on the selected mailbox, read when it was selected.
+	selectedRights string
+
 	// uidOnly is set once the client has enabled UIDONLY: messages are then named by their UIDs only (RFC 9586).
 	uidOnly atomic.Bool
 
@@ -111,6 +120,9 @@ type Session struct {
 
 	// utf8Enabled is set once the client has enabled UTF8=ACCEPT: mailbox names are then UTF-8 in both directions.
 	utf8Enabled bool
+
+	// gmailExtension is true if the Gmail X-GM-EXT-1 extension is offered (X-GM-LABELS in FETCH, STORE and SEARCH).
+	gmailExtension bool
 
 	// panicHandler The panic handler.
 	panicHandler async.PanicHandler

@@ -34,6 +34,10 @@ func (s *Session) handleThread(ctx context.Context, tag string, cmd *command.Thr
 		decoder = encoding.Nop.NewDecoder()
 	}
 
+	if err := s.decodeGmailLabelsSearchKeys(cmd.Keys); err != nil {
+		return response.Bad(tag).WithError(err), nil
+	}
+
 	threads, err := mailbox.Thread(ctx, cmd.Algorithm, cmd.Keys, decoder)
 	if err != nil {
 		return nil, err

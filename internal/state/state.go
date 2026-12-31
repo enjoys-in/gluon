@@ -59,6 +59,9 @@ type State struct {
 	// qresync indicates whether the client enabled QRESYNC (RFC 7162) in this session.
 	qresync atomic.Bool
 
+	// aclEnforcement hides mailboxes the user may not list (RFC 4314).
+	aclEnforcement atomic.Bool
+
 	imapLimits limits.IMAP
 
 	panicHandler async.PanicHandler
@@ -169,6 +172,10 @@ func (state *State) visibleMailboxes(ctx context.Context, client db.ReadOnly) ([
 
 	return utils.Filter(mailboxes, func(mailbox *db.MailboxWithAttr) bool {
 		if mailbox.ID == recoveryMailboxID && recoveryMBoxMessageCount == 0 {
+			return false
+		}
+
+		if !state.listable(ctx, &mailbox.Mailbox) {
 			return false
 		}
 

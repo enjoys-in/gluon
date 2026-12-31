@@ -85,5 +85,21 @@ func (conn *Dummy) GetMyMailboxRights(_ context.Context, mboxID imap.MailboxID) 
 		return "", ErrNoSuchMailbox
 	}
 
+	if rights, ok := conn.state.myRights[mboxID]; ok {
+		return rights, nil
+	}
+
 	return imap.ACLRights, nil
+}
+
+// SetMyMailboxRights sets the rights the user has on the mailbox, as on a mailbox another user shares with them.
+func (conn *Dummy) SetMyMailboxRights(mboxID imap.MailboxID, rights string) {
+	conn.state.lock.Lock()
+	defer conn.state.lock.Unlock()
+
+	if conn.state.myRights == nil {
+		conn.state.myRights = make(map[imap.MailboxID]string)
+	}
+
+	conn.state.myRights[mboxID] = rights
 }

@@ -86,8 +86,11 @@ type serverOptions struct {
 	oauthLogin              bool
 	disableUnauthenticate   bool
 	disableAppendValidation bool
+	namespaces              *imap.Namespaces
+	aclEnforcement          bool
 	messageLimit            int
 	loginRequiresTLS        bool
+	gmailExtension          bool
 	featureFlagProvider     unleash.FeatureFlagValueProvider
 }
 
@@ -375,12 +378,24 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 		gluonOptions = append(gluonOptions, gluon.WithDisableAppendValidation())
 	}
 
+	if options.namespaces != nil {
+		gluonOptions = append(gluonOptions, gluon.WithNamespaces(*options.namespaces))
+	}
+
+	if options.aclEnforcement {
+		gluonOptions = append(gluonOptions, gluon.WithACLEnforcement())
+	}
+
 	if options.messageLimit > 0 {
 		gluonOptions = append(gluonOptions, gluon.WithMessageLimit(options.messageLimit))
 	}
 
 	if options.loginRequiresTLS {
 		gluonOptions = append(gluonOptions, gluon.WithLoginRequiresTLS())
+	}
+
+	if options.gmailExtension {
+		gluonOptions = append(gluonOptions, gluon.WithGmailExtension())
 	}
 
 	// Create a new gluon server.

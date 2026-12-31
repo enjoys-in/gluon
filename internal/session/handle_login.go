@@ -50,6 +50,10 @@ func (s *Session) login(tag, username string, ch chan response.Response, getStat
 
 	s.state = state
 
+	if s.aclEnforcement {
+		state.EnableACLEnforcement()
+	}
+
 	ch <- response.Ok(tag).WithItems(response.ItemCapability(s.advertised(s.caps)...)).WithMessage("Logged in")
 
 	s.eventCh <- events.Login{

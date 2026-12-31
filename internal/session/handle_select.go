@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ProtonMail/gluon/events"
 	"github.com/ProtonMail/gluon/imap"
@@ -24,7 +25,18 @@ func (s *Session) handleSelect(ctx context.Context, tag string, cmd *command.Sel
 		return err
 	}
 
-	if err := s.state.Select(ctx, nameUTF8, func(mailbox *state.Mailbox) error {
+	rights, err := s.selectRights(ctx, tag, nameUTF8)
+	if err != nil {
+		return err
+	}
+
+	// A user who may change nothing in the mailbox gets it read-only (RFC 4314).
+	open, readOnly := s.state.Select, !strings.ContainsAny(rights, writeRights)
+	if readOnly {
+		open = s.state.Examine
+	}
+
+	if err := open(ctx, nameUTF8, func(mailbox *state.Mailbox) error {
 		flags, err := mailbox.Flags(ctx)
 		if err != nil {
 			return err
@@ -48,7 +60,7 @@ func (s *Session) handleSelect(ctx context.Context, tag string, cmd *command.Sel
 		ch <- response.Flags().WithFlags(flags)
 		ch <- response.Exists().WithCount(imap.SeqID(uint32(mailbox.Count())))
 		ch <- response.Recent().WithCount(uint32(mailbox.GetMessagesWithFlagCount(imap.FlagRecent)))
-		ch <- response.Ok().WithItems(response.ItemPermanentFlags(permFlags)).WithMessage("Flags permitted")
+		ch <- response.Ok().WithItems(response.ItemPermanentFlags(s.permanentFlags(rights, permFlags))).WithMessage("Flags permitted")
 		ch <- response.Ok().WithItems(response.ItemUIDNext(uidNext)).WithMessage("Predicted next UID")
 		ch <- response.Ok().WithItems(response.ItemUIDValidity(mailbox.UIDValidity())).WithMessage("UIDs valid")
 		ch <- response.Ok().WithItems(response.ItemMailboxID(mailbox.ObjectID())).WithMessage("Mailbox ID")
@@ -84,7 +96,13 @@ func (s *Session) handleSelect(ctx context.Context, tag string, cmd *command.Sel
 		return err
 	}
 
-	ch <- response.Ok(tag).WithItems(response.ItemReadWrite()).WithMessage("SELECT")
+	s.selectedRights = rights
+
+	if readOnly {
+		ch <- response.Ok(tag).WithItems(response.ItemReadOnly()).WithMessage("SELECT")
+	} else {
+		ch <- response.Ok(tag).WithItems(response.ItemReadWrite()).WithMessage("SELECT")
+	}
 
 	s.eventCh <- events.Select{
 		SessionID: s.sessionID,

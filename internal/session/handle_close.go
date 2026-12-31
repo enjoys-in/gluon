@@ -16,7 +16,7 @@ func (s *Session) handleClose(ctx context.Context, tag string, _ *command.Close,
 
 	ctx = contexts.AsClose(ctx)
 
-	if !mailbox.ReadOnly() {
+	if !mailbox.ReadOnly() && s.mayExpunge() {
 		if err := mailbox.Expunge(ctx, nil); err != nil {
 			return nil, err
 		}

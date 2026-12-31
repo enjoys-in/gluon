@@ -70,3 +70,16 @@ func NewDisableParallelismCtx(ctx context.Context, disabled bool) context.Contex
 
 	return context.WithValue(ctx, disableParallelismCtxKey, struct{}{})
 }
+
+type utf8AcceptType struct{}
+
+var utf8AcceptKey utf8AcceptType
+
+// AsUTF8Accept marks this context as handling a command of a client that enabled UTF8=ACCEPT (RFC 6855).
+func AsUTF8Accept(parent context.Context) context.Context {
+	return context.WithValue(parent, utf8AcceptKey, struct{}{})
+}
+
+func IsUTF8Accept(ctx context.Context) bool {
+	return ctx.Value(utf8AcceptKey) != nil
+}

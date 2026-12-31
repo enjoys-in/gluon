@@ -102,11 +102,20 @@ type Server struct {
 	// disableAppendValidation lets APPEND store messages that fail the RFC 5322 header checks.
 	disableAppendValidation bool
 
+	// namespaces are the namespaces NAMESPACE lists when the connector does not give the user its own.
+	namespaces imap.Namespaces
+
+	// aclEnforcement makes sessions check the user's rights on a mailbox before a command uses it (RFC 4314).
+	aclEnforcement bool
+
 	// messageLimit is the most messages one IMAP command processes (RFC 9738). Zero means no limit.
 	messageLimit int
 
 	// loginRequiresTLS refuses LOGIN and AUTHENTICATE on connections that are not encrypted yet.
 	loginRequiresTLS bool
+
+	// gmailExtension offers the Gmail X-GM-EXT-1 extension (X-GM-LABELS).
+	gmailExtension bool
 
 	uidValidityGenerator imap.UIDValidityGenerator
 
@@ -418,12 +427,22 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 		s.sessions[nextID].DisableAppendValidation()
 	}
 
+	s.sessions[nextID].SetNamespaces(s.namespaces)
+
+	if s.aclEnforcement {
+		s.sessions[nextID].EnableACLEnforcement()
+	}
+
 	if s.messageLimit > 0 {
 		s.sessions[nextID].SetMessageLimit(s.messageLimit)
 	}
 
 	if s.loginRequiresTLS {
 		s.sessions[nextID].SetLoginRequiresTLS()
+	}
+
+	if s.gmailExtension {
+		s.sessions[nextID].EnableGmailExtension()
 	}
 
 	s.publish(events.SessionAdded{

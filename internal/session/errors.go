@@ -15,6 +15,8 @@ var (
 	ErrDeleteInbox = errors.New("cannot delete INBOX")
 	ErrReadOnly    = errors.New("the mailbox is read-only")
 
+	ErrNoPermission = errors.New("the access control list does not allow this")
+
 	ErrTLSUnavailable       = errors.New("TLS is unavailable")
 	ErrTLSActive            = errors.New("TLS is already active")
 	ErrLoginRequiresTLS     = errors.New("log in over TLS: use STARTTLS or IMAPS")
@@ -28,7 +30,7 @@ func shouldReportIMAPCommandError(err error) bool {
 	var netErr *net.OpError
 
 	switch {
-	case errors.Is(err, ErrCreateInbox) || errors.Is(err, ErrDeleteInbox) || errors.Is(err, ErrReadOnly):
+	case errors.Is(err, ErrCreateInbox) || errors.Is(err, ErrDeleteInbox) || errors.Is(err, ErrReadOnly) || errors.Is(err, ErrNoPermission):
 		return false
 	case state.IsStateError(err):
 		return false

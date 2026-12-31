@@ -260,6 +260,35 @@ func WithDisableAppendValidation() Option {
 	return &withDisableAppendValidation{}
 }
 
+type withNamespaces struct {
+	namespaces imap.Namespaces
+}
+
+func (opt withNamespaces) config(builder *serverBuilder) {
+	builder.namespaces = opt.namespaces
+}
+
+// WithNamespaces sets the namespaces the NAMESPACE command lists (RFC 2342). Without it, or for a nil list, the
+// user's own mailboxes have the empty prefix and the server's delimiter, and there are no namespaces of other users
+// or shared ones. A connector that implements connector.NamespaceConnector replaces them per user.
+func WithNamespaces(namespaces imap.Namespaces) Option {
+	return &withNamespaces{namespaces: namespaces}
+}
+
+type withACLEnforcement struct{}
+
+func (withACLEnforcement) config(builder *serverBuilder) {
+	builder.aclEnforcement = true
+}
+
+// WithACLEnforcement makes the server check the rights the connector gives the user on a mailbox in
+// GetMyMailboxRights before a command uses it (RFC 4314 section 4). A mailbox without the "l" right is not listed,
+// one without "r" cannot be selected, and one without any of "i", "e", "s", "w" or "t" is selected read-only. A
+// command that needs a right the user does not have is answered NO [NOPERM]. By default the rights are only reported.
+func WithACLEnforcement() Option {
+	return &withACLEnforcement{}
+}
+
 type withDatabaseVacuum struct{}
 
 func (withDatabaseVacuum) config(builder *serverBuilder) {
@@ -300,6 +329,20 @@ func (withLoginRequiresTLS) config(builder *serverBuilder) {
 // mechanisms and answers a login with NO [PRIVACYREQUIRED]. Without WithTLS no plain connection can log in.
 func WithLoginRequiresTLS() Option {
 	return &withLoginRequiresTLS{}
+}
+
+type withGmailExtension struct{}
+
+func (withGmailExtension) config(builder *serverBuilder) {
+	builder.gmailExtension = true
+}
+
+// WithGmailExtension offers the Gmail X-GM-EXT-1 extension: X-GM-LABELS in FETCH, STORE and SEARCH, and X-GM-EXT-1 in
+// CAPABILITY before and after login. The connector keeps the labels by implementing connector.GmailLabelConnector;
+// without it, X-GM-LABELS commands fail with connector.ErrGmailLabelsNotSupported. Without this option, X-GM-EXT-1 is
+// not advertised and X-GM-LABELS commands are answered BAD.
+func WithGmailExtension() Option {
+	return &withGmailExtension{}
 }
 
 type withOAuthLogin struct{}

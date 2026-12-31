@@ -32,7 +32,7 @@ func (m *Mailbox) SearchWithConnector(ctx context.Context, keys []command.Search
 	var op *buildSearchOpResult
 
 	if len(local) > 0 {
-		if op, err = buildSearchOpListWithKeys(m, local, decoder); err != nil {
+		if op, err = buildSearchOpListWithKeys(ctx, m, local, decoder); err != nil {
 			return nil, false, err
 		}
 	}
@@ -126,10 +126,10 @@ func buildSearchOpWithConnector(ctx context.Context, m *Mailbox, keys []command.
 	}
 
 	if !ok {
-		return buildSearchOpListWithKeys(m, keys, decoder)
+		return buildSearchOpListWithKeys(ctx, m, keys, decoder)
 	}
 
-	result, err := buildSearchOpListWithKeys(m, local, decoder)
+	result, err := buildSearchOpListWithKeys(ctx, m, local, decoder)
 	if err != nil {
 		return nil, err
 	}

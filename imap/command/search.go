@@ -621,6 +621,9 @@ func handleSearchKey(keyword rfcparser.String, p *rfcparser.Parser, depth int) (
 	case "undraft":
 		return &SearchKeyUndraft{}, nil
 
+	case "x":
+		return handleGmailLabelsSearchKey(p, keyword)
+
 	default:
 		return nil, p.MakeErrorAtOffset(fmt.Sprintf("unknown search key '%v'", keyword.Value), keyword.Offset)
 	}

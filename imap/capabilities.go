@@ -48,11 +48,12 @@ const (
 	UIDOnly              Capability = `UIDONLY`
 	CONDSTORE            Capability = `CONDSTORE`
 	QRESYNC              Capability = `QRESYNC`
+	XGMEXT1              Capability = `X-GM-EXT-1`
 )
 
 func IsCapabilityAvailableBeforeAuth(c Capability) bool {
 	switch c {
-	case IMAP4rev1, StartTLS, LoginDisabled, IDLE, ID, AUTHPLAIN, LiteralPlus, SASLIR, AUTHOAuthBearer, AUTHXOAuth2:
+	case IMAP4rev1, StartTLS, LoginDisabled, IDLE, ID, AUTHPLAIN, LiteralPlus, SASLIR, AUTHOAuthBearer, AUTHXOAuth2, XGMEXT1:
 		return true
 	case UNSELECT, UIDPLUS, MOVE, QUOTA, SORT, ThreadReferences, ThreadOrderedSubject, NAMESPACE,
 		CHILDREN, SpecialUse, ListExtended, ListStatus, ESEARCH, UNAUTHENTICATE, StatusSize, WITHIN, ESORT, SortDisplay, SEARCHRES, CreateSpecialUse, MULTIAPPEND, UIDBatches, PREVIEW, OBJECTID, QUOTASET, ACL, ACLNewRights, METADATA, BINARY, ENABLE, UTF8Accept, UIDOnly, CONDSTORE, QRESYNC:

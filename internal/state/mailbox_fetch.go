@@ -63,6 +63,7 @@ func (m *Mailbox) Fetch(ctx context.Context, cmd *command.Fetch, ch chan respons
 		// flags and UID).
 		needsDBMessage bool
 		needsLiteral   bool
+		needsConnector bool
 		wantUID        bool
 		wantModSeq     bool
 		setSeen        bool
@@ -157,6 +158,10 @@ func (m *Mailbox) Fetch(ctx context.Context, cmd *command.Fetch, ch chan respons
 			operations = append(operations, fetchEmailID)
 		case *command.FetchAttributeThreadID:
 			operations = append(operations, fetchThreadID)
+		case *command.FetchAttributeGmailLabels:
+			needsConnector = true
+
+			operations = append(operations, fetchGmailLabels(ctx, m))
 		case *command.FetchAttributeBodySection:
 			needsLiteral = true
 			isBodyFetch = true
@@ -206,7 +211,7 @@ func (m *Mailbox) Fetch(ctx context.Context, cmd *command.Fetch, ch chan respons
 	// Only run in parallel if the per-message work is not trivial (i.e. it needs the database or the literal) and we
 	// have to fetch more than minCountForParallelism messages or if we have more than one message and we need to
 	// access the literal. Items served from the snapshot only (e.g. FLAGS, UID) are cheaper than the goroutine fan-out.
-	if !contexts.IsParallelismDisabledCtx(ctx) && (needsDBMessage || needsLiteral) &&
+	if !contexts.IsParallelismDisabledCtx(ctx) && (needsDBMessage || needsLiteral || needsConnector) &&
 		(len(snapMessages) > minCountForParallelism || (len(snapMessages) > 1 && needsLiteral)) {
 		// If multiple fetch request are happening in parallel, reduce the number of goroutines in proportion to that
 		// to avoid overloading the user's machine.

@@ -138,4 +138,15 @@ type Connector interface {
 	// SearchMessages returns the messages in the mailbox that match every key, or false when the connector
 	// leaves the search to Gluon.
 	SearchMessages(ctx context.Context, mboxID imap.MailboxID, keys []command.SearchKey) ([]imap.MessageID, bool, error)
+
+	// SetGmailLabels adds Gmail labels to messages, or removes them when add is false.
+	SetGmailLabels(ctx context.Context, tx db.Transaction, messageIDs []imap.MessageID, labels []string, add bool) ([]Update, error)
+
+	// GetGmailLabels returns the Gmail labels of the message.
+	// Note: this can get called from different go routines.
+	GetGmailLabels(ctx context.Context, messageID imap.MessageID) ([]string, error)
+
+	// GetGmailLabelMailboxID returns the mailbox that holds the messages with the Gmail label, or false if there is no
+	// such label. An error means the label could not be looked up, which must not be taken for "no message has it".
+	GetGmailLabelMailboxID(ctx context.Context, label string) (imap.MailboxID, bool, error)
 }

@@ -39,7 +39,7 @@ func (m *Mailbox) Search(ctx context.Context, keys []command.SearchKey, decoder 
 		}
 	}
 
-	op, err := buildSearchOpListWithKeys(m, keys, decoder)
+	op, err := buildSearchOpListWithKeys(ctx, m, keys, decoder)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -223,7 +223,7 @@ func newBuildSearchOpResult(op searchOp, needs ...searchOpResultOption) *buildSe
 	return r
 }
 
-func buildSearchOp(m *Mailbox, key command.SearchKey, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
+func buildSearchOp(ctx context.Context, m *Mailbox, key command.SearchKey, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
 	switch key := key.(type) {
 	case *command.SearchKeyAll:
 		return buildSearchOpAll()
@@ -282,7 +282,7 @@ func buildSearchOp(m *Mailbox, key command.SearchKey, decoder *encoding.Decoder)
 		return buildSearchOpNew()
 
 	case *command.SearchKeyNot:
-		return buildSearchOpNot(m, key, decoder)
+		return buildSearchOpNot(ctx, m, key, decoder)
 
 	case *command.SearchKeyOld:
 		return buildSearchOpOld()
@@ -291,7 +291,7 @@ func buildSearchOp(m *Mailbox, key command.SearchKey, decoder *encoding.Decoder)
 		return buildSearchOpOn(key)
 
 	case *command.SearchKeyOr:
-		return buildSearchOpOr(m, key, decoder)
+		return buildSearchOpOr(ctx, m, key, decoder)
 
 	case *command.SearchKeyRecent:
 		return buildSearchOpRecent()
@@ -347,8 +347,11 @@ func buildSearchOp(m *Mailbox, key command.SearchKey, decoder *encoding.Decoder)
 	case *command.SearchKeySeqSet:
 		return buildSearchOpSeqSet(m, key)
 
+	case *command.SearchKeyGmailLabels:
+		return buildSearchOpGmailLabels(ctx, m, key)
+
 	case *command.SearchKeyList:
-		return buildSearchOpList(m, key.Keys, decoder)
+		return buildSearchOpList(ctx, m, key.Keys, decoder)
 
 	default:
 		return nil, fmt.Errorf("bad search keyword")
@@ -516,8 +519,8 @@ func buildSearchOpNew() (*buildSearchOpResult, error) {
 	return newBuildSearchOpResult(op), nil
 }
 
-func buildSearchOpNot(m *Mailbox, key *command.SearchKeyNot, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
-	toNegateOpResult, err := buildSearchOp(m, key.Key, decoder)
+func buildSearchOpNot(ctx context.Context, m *Mailbox, key *command.SearchKeyNot, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
+	toNegateOpResult, err := buildSearchOp(ctx, m, key.Key, decoder)
 	if err != nil {
 		return nil, err
 	}
@@ -555,13 +558,13 @@ func buildSearchOpOn(key *command.SearchKeyOn) (*buildSearchOpResult, error) {
 	return newBuildSearchOpResult(op, needsDBMessage()), nil
 }
 
-func buildSearchOpOr(m *Mailbox, key *command.SearchKeyOr, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
-	leftOp, err := buildSearchOp(m, key.Key1, decoder)
+func buildSearchOpOr(ctx context.Context, m *Mailbox, key *command.SearchKeyOr, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
+	leftOp, err := buildSearchOp(ctx, m, key.Key1, decoder)
 	if err != nil {
 		return nil, err
 	}
 
-	rightOp, err := buildSearchOp(m, key.Key2, decoder)
+	rightOp, err := buildSearchOp(ctx, m, key.Key2, decoder)
 	if err != nil {
 		return nil, err
 	}
@@ -824,17 +827,17 @@ func buildSearchOpSeqSet(m *Mailbox, key *command.SearchKeySeqSet) (*buildSearch
 	return newBuildSearchOpResult(op), nil
 }
 
-func buildSearchOpList(m *Mailbox, keys []command.SearchKey, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
-	return buildSearchOpListWithKeys(m, keys, decoder)
+func buildSearchOpList(ctx context.Context, m *Mailbox, keys []command.SearchKey, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
+	return buildSearchOpListWithKeys(ctx, m, keys, decoder)
 }
 
-func buildSearchOpListWithKeys(m *Mailbox, opKeys []command.SearchKey, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
+func buildSearchOpListWithKeys(ctx context.Context, m *Mailbox, opKeys []command.SearchKey, decoder *encoding.Decoder) (*buildSearchOpResult, error) {
 	ops := make([]searchOp, 0, len(opKeys))
 
 	opResult := newBuildSearchOpResult(nil)
 
 	for _, opKey := range opKeys {
-		result, err := buildSearchOp(m, opKey, decoder)
+		result, err := buildSearchOp(ctx, m, opKey, decoder)
 		if err != nil {
 			return nil, err
 		}

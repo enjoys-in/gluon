@@ -34,6 +34,10 @@ func (s *Session) handleSort(ctx context.Context, tag string, cmd *command.Sort,
 		decoder = encoding.Nop.NewDecoder()
 	}
 
+	if err := s.decodeGmailLabelsSearchKeys(cmd.Keys); err != nil {
+		return response.Bad(tag).WithError(err), nil
+	}
+
 	seq, err := mailbox.Sort(ctx, cmd.SortKeys, cmd.Keys, decoder)
 	if err != nil {
 		return nil, err

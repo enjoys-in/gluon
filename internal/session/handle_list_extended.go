@@ -62,6 +62,12 @@ func (s *Session) handleListExtended(ctx context.Context, tag string, cmd *comma
 			continue
 		}
 
+		if mayRead, err := s.mayRead(ctx, match.Name); err != nil {
+			return err
+		} else if !mayRead {
+			continue
+		}
+
 		items, err := s.statusItems(ctx, match.Name, cmd.Extended.Return.Status, ch)
 		if errors.Is(err, state.ErrNoSuchMailbox) {
 			continue

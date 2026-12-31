@@ -286,6 +286,8 @@ func handleFetchAttribute(name rfcparser.String, p *rfcparser.Parser) (FetchAttr
 		return handleRFC822FetchAttribute(p)
 	case "body":
 		return handleBodyFetchAttribute(p)
+	case "x":
+		return handleGmailLabelsFetchAttribute(p, name)
 	default:
 		return nil, p.MakeErrorAtOffset(fmt.Sprintf("unknown fetch attribute '%v'", name.Value), name.Offset)
 	}

@@ -41,6 +41,10 @@ func (s *Session) handleSearch(ctx context.Context, tag string, cmd *command.Sea
 		decoder = encoding.Nop.NewDecoder()
 	}
 
+	if err := s.decodeGmailLabelsSearchKeys(cmd.Keys); err != nil {
+		return response.Bad(tag).WithError(err), nil
+	}
+
 	usesModSeq := searchKeysUseModSeq(cmd.Keys)
 
 	if usesModSeq {

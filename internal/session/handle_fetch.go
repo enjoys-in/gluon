@@ -36,6 +36,11 @@ func (s *Session) handleFetch(ctx context.Context, tag string, cmd *command.Fetc
 		}
 	}
 
+	ctx, err := s.gmailLabelsFetchContext(ctx, cmd)
+	if err != nil {
+		return response.Bad(tag).WithError(err), nil
+	}
+
 	if fetchEnablesCondStore(cmd) {
 		if err := s.enableCondStore(ctx, ch, contexts.IsUID(ctx)); err != nil {
 			return response.Bad(tag).WithError(err), nil

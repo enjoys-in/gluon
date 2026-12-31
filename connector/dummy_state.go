@@ -20,6 +20,15 @@ type dummyState struct {
 
 	serverMetadata map[string][]byte
 
+	// myRights holds the user's rights on mailboxes. The user has every right on mailboxes not listed.
+	myRights map[imap.MailboxID]string
+
+	// namespaces are the namespaces the connector gives its user.
+	namespaces imap.Namespaces
+
+	// gmailLabelMailboxes maps each Gmail label to the mailbox that holds the messages with the label.
+	gmailLabelMailboxes map[string]imap.MailboxID
+
 	lock sync.RWMutex
 }
 
@@ -42,6 +51,8 @@ type dummyMessage struct {
 	flags     imap.FlagSet
 
 	mboxIDs map[imap.MailboxID]struct{}
+
+	gmailLabels map[string]struct{}
 }
 
 func newDummyState(flags, permFlags, attrs imap.FlagSet) *dummyState {

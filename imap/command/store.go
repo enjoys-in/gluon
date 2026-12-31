@@ -36,6 +36,9 @@ type Store struct {
 
 	// UnchangedSince is the value of the UNCHANGEDSINCE store modifier, nil if the modifier was not given.
 	UnchangedSince *imap.ModSeq
+
+	// DataItem is what the command changes. For StoreDataItemGmailLabels, Flags holds the labels.
+	DataItem StoreDataItem
 }
 
 func (s Store) String() string {
@@ -49,7 +52,20 @@ func (s Store) String() string {
 		unchangedSinceStr = fmt.Sprintf("(UNCHANGEDSINCE %v) ", *s.UnchangedSince)
 	}
 
-	return fmt.Sprintf("STORE %v %v%v%v %v", s.SeqSet, unchangedSinceStr, s.Action.String(), silentStr, s.Flags)
+	action := s.Action.String()
+
+	if s.DataItem == StoreDataItemGmailLabels {
+		switch s.Action {
+		case StoreActionAddFlags:
+			action = "+X-GM-LABELS"
+		case StoreActionRemFlags:
+			action = "-X-GM-LABELS"
+		case StoreActionSetFlags:
+			action = "X-GM-LABELS"
+		}
+	}
+
+	return fmt.Sprintf("STORE %v %v%v%v %v", s.SeqSet, unchangedSinceStr, action, silentStr, s.Flags)
 }
 
 func (s Store) SanitizedString() string {
@@ -111,7 +127,16 @@ func (StoreCommandParser) FromParser(p *rfcparser.Parser) (Payload, error) {
 		action = StoreActionAddFlags
 	}
 
-	if err := p.ConsumeBytesFold('F', 'L', 'A', 'G', 'S'); err != nil {
+	dataItem := StoreDataItemFlags
+
+	// store-att-flags =/ (["+" / "-"] "X-GM-LABELS" [".SILENT"]) SP label-list
+	if rfcparser.ByteToLower(p.CurrentToken().Value) == 'x' {
+		if err := p.ConsumeBytesFold('X', '-', 'G', 'M', '-', 'L', 'A', 'B', 'E', 'L', 'S'); err != nil {
+			return nil, err
+		}
+
+		dataItem = StoreDataItemGmailLabels
+	} else if err := p.ConsumeBytesFold('F', 'L', 'A', 'G', 'S'); err != nil {
 		return nil, err
 	}
 
@@ -131,7 +156,14 @@ func (StoreCommandParser) FromParser(p *rfcparser.Parser) (Payload, error) {
 		return nil, err
 	}
 
-	flags, err := parseStoreFlags(p)
+	var flags []string
+
+	if dataItem == StoreDataItemGmailLabels {
+		flags, err = parseGmailLabelList(p)
+	} else {
+		flags, err = parseStoreFlags(p)
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +175,7 @@ func (StoreCommandParser) FromParser(p *rfcparser.Parser) (Payload, error) {
 		Silent: silent,
 
 		UnchangedSince: unchangedSince,
+		DataItem:       dataItem,
 	}, nil
 }
 
