@@ -389,9 +389,7 @@ func buildSearchOpBcc(key *command.SearchKeyBCC, decoder *encoding.Decoder) (*bu
 	decodedKeyStr := strings.ToLower(string(decodedKey))
 
 	op := func(s *searchData) (bool, error) {
-		value := s.header.Get("Bcc")
-
-		return strings.Contains(strings.ToLower(value), decodedKeyStr), nil
+		return addressContains(s.header.Get("Bcc"), decodedKeyStr), nil
 	}
 
 	return newBuildSearchOpResult(op, needsHeader()), nil
@@ -431,9 +429,7 @@ func buildSearchOpCc(key *command.SearchKeyCC, decoder *encoding.Decoder) (*buil
 	decodedKeyStr := strings.ToLower(string(decodedKey))
 
 	op := func(s *searchData) (bool, error) {
-		value := s.header.Get("Cc")
-
-		return strings.Contains(strings.ToLower(value), decodedKeyStr), nil
+		return addressContains(s.header.Get("Cc"), decodedKeyStr), nil
 	}
 
 	return newBuildSearchOpResult(op, needsHeader()), nil
@@ -472,9 +468,7 @@ func buildSearchOpFrom(key *command.SearchKeyFrom, decoder *encoding.Decoder) (*
 	decodedKeyStr := strings.ToLower(string(decodedKey))
 
 	op := func(s *searchData) (bool, error) {
-		value := s.header.Get("From")
-
-		return strings.Contains(strings.ToLower(value), decodedKeyStr), nil
+		return addressContains(s.header.Get("From"), decodedKeyStr), nil
 	}
 
 	return newBuildSearchOpResult(op, needsHeader()), nil
@@ -489,12 +483,47 @@ func buildSearchOpHeader(key *command.SearchKeyHeader, decoder *encoding.Decoder
 	decodedKeyStr := strings.ToLower(string(decodedKey))
 
 	op := func(s *searchData) (bool, error) {
-		value := s.header.Get(key.Field)
-
-		return strings.Contains(strings.ToLower(value), decodedKeyStr), nil
+		return headerFieldContains(s.header, key.Field, decodedKeyStr), nil
 	}
 
 	return newBuildSearchOpResult(op, needsHeader()), nil
+}
+
+// addressContains reports whether the address field contains the lowercase value as written, or in the display name or
+// address of one of its addresses, which leave out comments and white space.
+func addressContains(field, value string) bool {
+	if strings.Contains(strings.ToLower(field), value) {
+		return true
+	}
+
+	groups, err := rfc5322.ParseAddressGroups(field)
+	if err != nil {
+		return false
+	}
+
+	for _, group := range groups {
+		for _, address := range group.Addresses {
+			if strings.Contains(strings.ToLower(address.Name), value) || strings.Contains(strings.ToLower(address.Address), value) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// headerFieldContains reports whether any field with the name contains the lowercase value. An empty value matches
+// every message that has the field.
+func headerFieldContains(header *rfc822.Header, field, value string) bool {
+	var found bool
+
+	header.Entries(func(key, val string) {
+		if !found && strings.EqualFold(key, field) {
+			found = strings.Contains(strings.ToLower(val), value)
+		}
+	})
+
+	return found
 }
 
 func buildSearchOpKeyword(key *command.SearchKeyKeyword) (*buildSearchOpResult, error) {
@@ -743,9 +772,7 @@ func buildSearchOpTo(key *command.SearchKeyTo, decoder *encoding.Decoder) (*buil
 	decodedKeyStr := strings.ToLower(string(decodedKey))
 
 	op := func(s *searchData) (bool, error) {
-		value := s.header.Get("To")
-
-		return strings.Contains(strings.ToLower(value), decodedKeyStr), nil
+		return addressContains(s.header.Get("To"), decodedKeyStr), nil
 	}
 
 	return newBuildSearchOpResult(op, needsHeader()), nil

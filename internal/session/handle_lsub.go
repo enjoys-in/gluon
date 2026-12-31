@@ -15,7 +15,8 @@ func (s *Session) handleLsub(ctx context.Context, tag string, cmd *command.LSub,
 
 	nameUTF8, err := s.decodeMailboxName(cmd.LSubMailbox)
 	if err != nil {
-		return err
+		ch <- response.Ok(tag).WithMessage("LSUB")
+		return nil
 	}
 
 	return s.state.List(ctx, cmd.Mailbox, nameUTF8, true, func(matches map[string]state.Match) error {

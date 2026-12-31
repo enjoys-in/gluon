@@ -545,7 +545,7 @@ func IsAtomChar(tokenType TokenType) bool {
 		fallthrough
 	case TokenTypeRParen:
 		fallthrough
-	case TokenTypeLBracket:
+	case TokenTypeLCurly:
 		fallthrough
 	case TokenTypeEOF:
 		fallthrough

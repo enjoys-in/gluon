@@ -20,7 +20,7 @@ func (s *Session) handleListExtended(ctx context.Context, tag string, cmd *comma
 	for _, pattern := range cmd.Patterns() {
 		nameUTF8, err := s.decodeMailboxName(pattern)
 		if err != nil {
-			return err
+			continue
 		}
 
 		patterns = append(patterns, nameUTF8)

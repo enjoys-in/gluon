@@ -7,6 +7,7 @@ import (
 
 	"github.com/ProtonMail/gluon/imap"
 	"github.com/ProtonMail/gluon/imap/command"
+	"github.com/ProtonMail/gluon/rfc5322"
 	"github.com/ProtonMail/gluon/rfc822"
 )
 
@@ -59,19 +60,19 @@ func (message *dummyMessage) matches(key command.SearchKey) (bool, bool) {
 		return message.headerContains("Subject", key.Value), true
 
 	case *command.SearchKeyFrom:
-		return message.headerContains("From", key.Value), true
+		return message.addressContains("From", key.Value), true
 
 	case *command.SearchKeyTo:
-		return message.headerContains("To", key.Value), true
+		return message.addressContains("To", key.Value), true
 
 	case *command.SearchKeyCC:
-		return message.headerContains("Cc", key.Value), true
+		return message.addressContains("Cc", key.Value), true
 
 	case *command.SearchKeyBCC:
-		return message.headerContains("Bcc", key.Value), true
+		return message.addressContains("Bcc", key.Value), true
 
 	case *command.SearchKeyHeader:
-		return message.headerContains(key.Field, key.Value), true
+		return message.headerFieldContains(key.Field, key.Value), true
 
 	case *command.SearchKeyBody:
 		_, body := rfc822.Split(message.literal)
@@ -119,6 +120,59 @@ func (message *dummyMessage) headerContains(field, value string) bool {
 	}
 
 	return strings.Contains(strings.ToLower(header.Get(field)), strings.ToLower(value))
+}
+
+// addressContains is like headerContains but also looks at the display names and addresses of the field, which leave
+// out comments and white space.
+func (message *dummyMessage) addressContains(field, value string) bool {
+	if message.headerContains(field, value) {
+		return true
+	}
+
+	headerBytes, _ := rfc822.Split(message.literal)
+
+	header, err := rfc822.NewHeader(headerBytes)
+	if err != nil {
+		return false
+	}
+
+	groups, err := rfc5322.ParseAddressGroups(header.Get(field))
+	if err != nil {
+		return false
+	}
+
+	value = strings.ToLower(value)
+
+	for _, group := range groups {
+		for _, address := range group.Addresses {
+			if strings.Contains(strings.ToLower(address.Name), value) || strings.Contains(strings.ToLower(address.Address), value) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// headerFieldContains is like headerContains but looks at every field with the name, and an empty value matches
+// only the messages that have the field.
+func (message *dummyMessage) headerFieldContains(field, value string) bool {
+	headerBytes, _ := rfc822.Split(message.literal)
+
+	header, err := rfc822.NewHeader(headerBytes)
+	if err != nil {
+		return false
+	}
+
+	var found bool
+
+	header.Entries(func(key, val string) {
+		if !found && strings.EqualFold(key, field) {
+			found = strings.Contains(strings.ToLower(val), strings.ToLower(value))
+		}
+	})
+
+	return found
 }
 
 func containsFold(data []byte, value string) bool {

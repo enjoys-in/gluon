@@ -18,9 +18,11 @@ func (s *Session) handleList(ctx context.Context, tag string, cmd *command.List,
 		return s.handleListExtended(ctx, tag, cmd, ch)
 	}
 
+	// Mailbox names are valid modified UTF-7, so a pattern that is not matches none of them.
 	nameUTF8, err := s.decodeMailboxName(cmd.ListMailbox)
 	if err != nil {
-		return err
+		ch <- response.Ok(tag).WithMessage("LIST")
+		return nil
 	}
 
 	return s.state.List(ctx, cmd.Mailbox, nameUTF8, false, func(matches map[string]state.Match) error {
