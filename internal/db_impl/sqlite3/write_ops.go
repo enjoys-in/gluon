@@ -938,6 +938,18 @@ func (w writeOps) insertMessageFlags(
 }
 
 func (w writeOps) AddDeletedSubscription(ctx context.Context, mboxName string, mboxID imap.MailboxID) error {
+	// A mailbox renamed before it was deleted can have a row under its old name: only its latest name is kept.
+	staleQuery := fmt.Sprintf(
+		"DELETE FROM %v WHERE `%v` = ? AND `%v` <> ?",
+		v1.DeletedSubscriptionsTableName,
+		v1.DeletedSubscriptionsFieldRemoteID,
+		v1.DeletedSubscriptionsFieldName,
+	)
+
+	if _, err := utils.ExecQuery(ctx, w.qw, staleQuery, mboxID, mboxName); err != nil {
+		return err
+	}
+
 	updateQuery := fmt.Sprintf(
 		"UPDATE %v SET `%v` = ? WHERE `%v` = ?",
 		v1.DeletedSubscriptionsTableName,
