@@ -52,6 +52,8 @@ type user struct {
 
 	recoveredMessageHashes *utils.MessageHashesMap
 
+	gluonIDHeader bool
+
 	log *logrus.Entry
 }
 
@@ -65,6 +67,7 @@ func newUser(
 	imapLimits limits.IMAP,
 	uidValidityGenerator imap.UIDValidityGenerator,
 	panicHandler async.PanicHandler,
+	gluonIDHeader bool,
 ) (*user, error) {
 	recoveredMessageHashes := utils.NewMessageHashesMap()
 
@@ -138,6 +141,8 @@ func newUser(
 		uidValidityGenerator: uidValidityGenerator,
 
 		panicHandler: panicHandler,
+
+		gluonIDHeader: gluonIDHeader,
 
 		recoveredMessageHashes: recoveredMessageHashes,
 

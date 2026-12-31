@@ -6,14 +6,11 @@ import (
 	"time"
 )
 
-// Gluon stores each message with its internal ID header: "X-Pm-Gluon-Id: <uuid>\r\n".
-const internalIDHeaderSize = 53
-
 func storedSize(literals ...string) int {
 	size := 0
 
 	for _, literal := range literals {
-		size += len(literal) + internalIDHeaderSize
+		size += len(literal)
 	}
 
 	return size

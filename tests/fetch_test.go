@@ -7,10 +7,8 @@ import (
 	"time"
 
 	"github.com/ProtonMail/gluon/imap"
-	"github.com/ProtonMail/gluon/internal/ids"
 	goimap "github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +19,7 @@ func TestFetchAllMacro(t *testing.T) {
 		newFetchCommand(t, client).withItems(goimap.FetchAll).fetch("1").forSeqNum(1, func(validator *validatorBuilder) {
 			validator.wantFlags(goimap.RecentFlag)
 			validator.wantEnvelope(newAfternoonMeetingMessageEnvelopeValidator)
-			validator.wantSize(afternoonMeetingMessageDataSizeWithExtraHeader())
+			validator.wantSize(afternoonMeetingMessageDataSize())
 			// TODO: GOMSRV-175 - Timezone preservation.
 			validator.wantInternalDate("08-Feb-1994 05:52:25 +0000")
 		}).checkAndRequireMessageCount(1)
@@ -34,7 +32,7 @@ func TestFetchFastMacro(t *testing.T) {
 
 		newFetchCommand(t, client).withItems(goimap.FetchFast).fetch("1").forSeqNum(1, func(validator *validatorBuilder) {
 			validator.wantFlags(goimap.RecentFlag)
-			validator.wantSize(afternoonMeetingMessageDataSizeWithExtraHeader())
+			validator.wantSize(afternoonMeetingMessageDataSize())
 			// TODO: GOMSRV-175 - Timezone preservation.
 			validator.wantInternalDate("08-Feb-1994 05:52:25 +0000")
 		}).checkAndRequireMessageCount(1)
@@ -48,7 +46,7 @@ func TestFetchFullMacro(t *testing.T) {
 		newFetchCommand(t, client).withItems(goimap.FetchFull).fetch("1").forSeqNum(1, func(validator *validatorBuilder) {
 			validator.wantFlags(goimap.RecentFlag)
 			validator.wantEnvelope(newAfternoonMeetingMessageEnvelopeValidator)
-			validator.wantSize(afternoonMeetingMessageDataSizeWithExtraHeader())
+			validator.wantSize(afternoonMeetingMessageDataSize())
 			validator.wantBodyStructure(validateAfternoonMeetingBodyStructure)
 			// TODO: GOMSRV-175 - Timezone preservation.
 			validator.wantInternalDate("08-Feb-1994 05:52:25 +0000")
@@ -102,7 +100,7 @@ func TestFetchRFC822Size(t *testing.T) {
 		fillAndSelectAfternoonMeetingMailbox(t, client)
 		newFetchCommand(t, client).withItems(goimap.FetchRFC822Size).fetch("1").forSeqNum(1, func(validator *validatorBuilder) {
 			validator.ignoreFlags()
-			validator.wantSize(afternoonMeetingMessageDataSizeWithExtraHeader())
+			validator.wantSize(afternoonMeetingMessageDataSize())
 		}).checkAndRequireMessageCount(1)
 	})
 }
@@ -591,10 +589,6 @@ func afternoonMeetingMessageDataSize() uint32 {
 	}
 
 	return uint32(fi.Size())
-}
-
-func afternoonMeetingMessageDataSizeWithExtraHeader() uint32 {
-	return afternoonMeetingMessageDataSize() + uint32(len(ids.InternalIDKey)) + uint32(len(uuid.NewString())+4)
 }
 
 func fillAndSelectMailboxWithMultipleEntries(t *testing.T, client *client.Client) {

@@ -48,7 +48,7 @@ func TestRemoteCopy(t *testing.T) {
 func TestAppendDuplicate(t *testing.T) {
 	const messagePath = "testdata/afternoon-meeting.eml"
 
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader()), func(client *client.Client, s *testSession) {
 		s.setFolderPrefix("user", "Folders")
 		s.setLabelsPrefix("user", "Labels")
 

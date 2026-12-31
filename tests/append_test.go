@@ -411,7 +411,7 @@ func TestGODT2007AppendInternalIDPresentOnDeletedMessage(t *testing.T) {
 		mailboxName = "saved-messages"
 	)
 
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader()), func(client *client.Client, s *testSession) {
 		// Create message and mark deleted.
 		mboxID := s.mailboxCreated("user", []string{mailboxName})
 		messageID := s.messageCreated("user", mboxID, []byte(buildRFC5322TestLiteral("To: foo@bar.com\r\n")), time.Now())

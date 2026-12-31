@@ -38,6 +38,10 @@ func (s *StateUserInterfaceImpl) GetRemote() state.Connector {
 	return s.c
 }
 
+func (s *StateUserInterfaceImpl) KeepsGluonIDHeader() bool {
+	return s.u.gluonIDHeader
+}
+
 func (s *StateUserInterfaceImpl) GetStore() *store.WriteControlledStore {
 	return s.u.store
 }

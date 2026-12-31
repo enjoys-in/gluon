@@ -23,6 +23,9 @@ type UserInterface interface {
 
 	GetStore() *store.WriteControlledStore
 
+	// KeepsGluonIDHeader reports whether stored messages get the X-Pm-Gluon-Id header.
+	KeepsGluonIDHeader() bool
+
 	// QueueStateUpdatesAfterCommit queues the updates on all states except the one with the given ID (NoStateID to
 	// queue them on all states) once the transaction has been committed. See db.Transaction.AfterCommit.
 	QueueStateUpdatesAfterCommit(tx db.Transaction, except StateID, update ...Update)

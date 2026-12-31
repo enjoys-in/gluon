@@ -302,6 +302,19 @@ func WithDatabaseVacuum() Option {
 	return &withDatabaseVacuum{}
 }
 
+type withGluonIDHeader struct{}
+
+func (withGluonIDHeader) config(builder *serverBuilder) {
+	builder.gluonIDHeader = true
+}
+
+// WithGluonIDHeader stores every message with an X-Pm-Gluon-Id header holding its internal ID, as upstream Gluon does.
+// Clients then see the header, and a message a client downloads and appends again (to copy it) is recognised and not
+// created twice. By default messages are stored and served as the connector or client gave them.
+func WithGluonIDHeader() Option {
+	return &withGluonIDHeader{}
+}
+
 type withMessageLimit struct {
 	limit int
 }

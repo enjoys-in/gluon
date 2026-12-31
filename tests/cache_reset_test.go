@@ -12,7 +12,7 @@ import (
 )
 
 func TestFetchWhenFileDeletedFromCache(t *testing.T) {
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader()), func(client *client.Client, s *testSession) {
 		// create message
 		require.NoError(t, doAppendWithClientFromFile(t, client, "INBOX", "testdata/afternoon-meeting.eml", time.Now()))
 

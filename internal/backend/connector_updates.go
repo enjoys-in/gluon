@@ -301,7 +301,7 @@ func (user *user) applyMessagesCreated(ctx context.Context, update *imap.Message
 				if db.IsErrNotFound(err) {
 					internalID = imap.NewInternalMessageID()
 
-					literalReader, literalSize, err := rfc822.SetHeaderValueNoMemCopy(message.Literal, ids.InternalIDKey, internalID.String())
+					literalReader, literalSize, err := user.literalToStore(message.Literal, internalID)
 					if err != nil {
 						return nil, fmt.Errorf("failed to set internal ID: %w", err)
 					}
@@ -708,7 +708,11 @@ func (user *user) applyMessageUpdated(ctx context.Context, update *imap.MessageU
 		user.log.Debugf("failed to retrieve literal from cache: %v", err)
 	}
 	updateLiteral := update.Literal
-	if id, err := rfc822.GetHeaderValue(updateLiteral, ids.InternalIDKey); err == nil {
+	if !user.gluonIDHeader {
+		if l, err := rfc822.EraseHeaderValue(onDiskLiteral, ids.InternalIDKey); err == nil {
+			onDiskLiteral = l
+		}
+	} else if id, err := rfc822.GetHeaderValue(updateLiteral, ids.InternalIDKey); err == nil {
 		if len(id) == 0 {
 			l, err := rfc822.SetHeaderValue(updateLiteral, ids.InternalIDKey, internalMessageID.String())
 			if err != nil {
@@ -773,7 +777,7 @@ func (user *user) applyMessageUpdated(ctx context.Context, update *imap.MessageU
 		{
 			newInternalID := imap.NewInternalMessageID()
 
-			literalReader, literalSize, err := rfc822.SetHeaderValueNoMemCopy(update.Literal, ids.InternalIDKey, newInternalID.String())
+			literalReader, literalSize, err := user.literalToStore(update.Literal, newInternalID)
 			if err != nil {
 				return nil, fmt.Errorf("failed to set internal ID: %w", err)
 			}

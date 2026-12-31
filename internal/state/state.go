@@ -17,7 +17,6 @@ import (
 	"github.com/ProtonMail/gluon/limits"
 	"github.com/ProtonMail/gluon/pkg/utils"
 	"github.com/ProtonMail/gluon/reporter"
-	"github.com/ProtonMail/gluon/rfc822"
 	"github.com/bradenaw/juniper/xmaps"
 	"github.com/bradenaw/juniper/xslices"
 	"github.com/sirupsen/logrus"
@@ -909,7 +908,7 @@ func (state *State) getLiteral(ctx context.Context, messageID db.MessageIDPair) 
 			return nil, fmt.Errorf("message failed to load from cache (%v), failed to download from connector: %w", firstErr, err)
 		}
 
-		literalWithHeader, err := rfc822.SetHeaderValue(connectorLiteral, ids.InternalIDKey, messageID.InternalID.String())
+		literalWithHeader, err := state.literalBytesToStore(connectorLiteral, messageID.InternalID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to set internal ID on downloaded message: %w", err)
 		}

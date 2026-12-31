@@ -109,7 +109,7 @@ func TestBinaryFetchMarksTheMessageAsRead(t *testing.T) {
 }
 
 func TestBinaryFetchOfTheWholeMessage(t *testing.T) {
-	runOneToOneTestWithAuth(t, defaultServerOptions(t), func(c *testConnection, _ *testSession) {
+	runOneToOneTestWithAuth(t, defaultServerOptions(t, withGluonIDHeader()), func(c *testConnection, _ *testSession) {
 		appendBinaryTestMessage(c)
 
 		// The message itself has no encoding to remove.

@@ -15,7 +15,6 @@ import (
 	"github.com/ProtonMail/gluon/observability"
 	"github.com/ProtonMail/gluon/observability/metrics"
 	pkgutils "github.com/ProtonMail/gluon/pkg/utils"
-	"github.com/ProtonMail/gluon/rfc822"
 	"github.com/bradenaw/juniper/xslices"
 )
 
@@ -159,7 +158,7 @@ func (state *State) actionAddCreatedMessage(
 		return nil, 0, err
 	}
 
-	literalWithHeader, literalSize, err := rfc822.SetHeaderValueNoMemCopy(newLiteral, ids.InternalIDKey, internalID.String())
+	literalWithHeader, literalSize, err := state.literalToStore(newLiteral, internalID)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to set internal ID: %w", err)
 	}
@@ -396,7 +395,7 @@ func (state *State) actionImportRecoveredMessage(
 		return nil, db.MessageIDPair{}, false, err
 	}
 
-	literalReader, literalSize, err := rfc822.SetHeaderValueNoMemCopy(newLiteral, ids.InternalIDKey, internalID.String())
+	literalReader, literalSize, err := state.literalToStore(newLiteral, internalID)
 	if err != nil {
 		return nil, db.MessageIDPair{}, false, fmt.Errorf("failed to set internal ID: %w", err)
 	}

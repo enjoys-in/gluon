@@ -476,7 +476,7 @@ func TestSearchSince(t *testing.T) {
 func TestSearchSmaller(t *testing.T) {
 	runOneToOneTestWithData(t, defaultServerOptions(t), func(c *testConnection, s *testSession, mbox string, mboxID imap.MailboxID) {
 		c.C("A001 search smaller 1250")
-		c.S("* SEARCH 1 8 83")
+		c.S("* SEARCH 1 8 31 83 100")
 		c.OK("A001")
 	})
 }

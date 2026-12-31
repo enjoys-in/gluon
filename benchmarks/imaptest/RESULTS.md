@@ -12,6 +12,18 @@ For upstream issue ProtonMail/gluon#302. Reproduce with `run-wsl.sh build` then 
   connections from WSL2 (NAT mode).
 - Every scripted test runs against a new demo with an empty data dir.
 
+## Re-run without the X-Pm-Gluon-Id header (2026-12-31)
+
+Gluon no longer adds the header unless `WithGluonIDHeader()` is set, so served bodies are byte for byte what was
+appended. fetch-body-mime, fetch-binary-mime and the fetch-body-message-rfc822 tests now pass.
+
+| demo build | pass | fail | skipped |
+|---|---|---|---|
+| `default` | 34 (was 29) | 29 (was 34) | 11 |
+| `lenient` | 59 (was 54) | 4 (was 9) | 11 |
+
+Still failing with `lenient`: subscribe, listext, uidbatches and append-binary, for the reasons in the table below.
+
 ## Re-run after the conformance fixes (2026-12-31, branch `fix/imaptest-conformance`, at `3045d11`)
 
 | demo build | pass | fail | skipped |
@@ -113,5 +125,6 @@ machine and are not comparable across runs.
   SORT=DISPLAY, THREAD=REFERENCES, THREAD=ORDEREDSUBJECT, ESORT and CONDSTORE (ESEARCH MODSEQ) now pass.
 - QRESYNC, IMAP4rev2, UTF8, METADATA, QUOTA, ACL and OBJECTID are advertised, but the bundled tests
   barely touch them; not verified here.
-- Every message body served gets an `X-Pm-Gluon-Id` header, so byte-exact BODY[]/BINARY[] tests fail.
+- With `WithGluonIDHeader()` every message body served gets an `X-Pm-Gluon-Id` header, and the byte-exact
+  BODY[]/BINARY[] tests fail. It is off by default.
 - The dummy connector keeps no state across restarts; results for a real connector may differ.

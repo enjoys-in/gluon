@@ -53,6 +53,7 @@ Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `NOTIFY`, `CONTEXT=SEARCH`/`C
 | `WithNamespaces(imap.Namespaces)` | What NAMESPACE lists (personal, other users, shared). Default: `(("" "/")) NIL NIL`. |
 | `WithACLEnforcement()` | Commands check the rights from `GetMyMailboxRights` (RFC 4314 section 4) and answer `NO [NOPERM]` when a right is missing. By default rights are only reported. |
 | `WithGmailExtension()` | Gmail labels and message/thread IDs, see above. `X-GM-MSGID` is a 64-bit FNV-1a hash of the remote message ID (`imap.GmailMessageID`), the same in every mailbox. |
+| `WithGluonIDHeader()` | Stores each message with an `X-Pm-Gluon-Id` header holding its internal ID, as upstream does. Clients see the header, and a message a client downloads and appends again (a copy by re-upload) is recognised instead of created twice. Off by default. |
 | `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
 
 ## The connector
@@ -82,18 +83,18 @@ connector returns decide what a user may do in them.
   Gluon is moved into this layout in the background, one file at a time. Do not downgrade afterwards: an older Gluon
   only reads the flat layout.
 - SQLite: 8 MB page cache; new databases use incremental auto-vacuum and reclaim the space of deleted mail right away.
-- Message bodies keep the `X-Pm-Gluon-Id` header Gluon adds: it is how Gluon recognises a message a client appends
-  again (copy or move between folders by download and re-upload).
+- Messages are stored and served byte for byte as the connector or client gave them. Upstream adds an `X-Pm-Gluon-Id`
+  header to each one; here that is `WithGluonIDHeader()`. Messages stored with the header by an older Gluon keep it.
 
 ## Testing
 
 `go test ./...` (cgo, for SQLite). `benchmarks/imaptest/run-wsl.sh` runs Dovecot ImapTest against `./demo`; the
 results and the known conformance gaps are in `benchmarks/imaptest/RESULTS.md`.
 
-ImapTest's scripted tests: 54 of 63 pass against a demo with `WithDisableAppendValidation()` (11 more are skipped
-because they need a capability Gluon does not advertise). The rest fail by decision or because the test disagrees with
-the RFC: the `X-Pm-Gluon-Id` header in served bodies, CREATE subscribing the new mailbox, UIDBATCHES ranges written
-highest first as RFC 10022 does, and an empty BINARY part sent as `""` instead of `{0}`.
+ImapTest's scripted tests: 59 of 63 pass against a demo with `WithDisableAppendValidation()` (11 more are skipped
+because they need a capability Gluon does not advertise). The other 4 fail by decision or because the test disagrees
+with the RFC: CREATE subscribing the new mailbox (subscribe, listext), UIDBATCHES ranges written highest first as
+RFC 10022 does, and an empty BINARY part sent as `""` instead of `{0}`.
 
 Conformance fixes over upstream, all checked by ImapTest:
 
@@ -146,8 +147,7 @@ tag select inbox
 * OK [UIDVALIDITY 1] UIDs valid
 tag OK [READ-WRITE] SELECT
 tag fetch 1:* (UID BODY.PEEK[])
-* 1 FETCH (UID 1 BODY[] {32}
-X-Pm-Gluon-Id: 1
+* 1 FETCH (UID 1 BODY[] {14}
 To: user@pm.me)
 tag OK command completed in 1.030958ms
 ```

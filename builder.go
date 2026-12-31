@@ -49,6 +49,7 @@ type serverBuilder struct {
 	messageLimit             int
 	loginRequiresTLS         bool
 	gmailExtension           bool
+	gluonIDHeader            bool
 	uidValidityGenerator     imap.UIDValidityGenerator
 	panicHandler             async.PanicHandler
 	dbCI                     db.ClientInterface
@@ -113,6 +114,10 @@ func (builder *serverBuilder) build() (*Server, error) {
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	if builder.gluonIDHeader {
+		backend.KeepGluonIDHeader()
 	}
 
 	// Defer delete all the previous databases from removed user accounts. This is required since we can't

@@ -91,6 +91,7 @@ type serverOptions struct {
 	messageLimit            int
 	loginRequiresTLS        bool
 	gmailExtension          bool
+	gluonIDHeader           bool
 	featureFlagProvider     unleash.FeatureFlagValueProvider
 }
 
@@ -396,6 +397,10 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 
 	if options.gmailExtension {
 		gluonOptions = append(gluonOptions, gluon.WithGmailExtension())
+	}
+
+	if options.gluonIDHeader {
+		gluonOptions = append(gluonOptions, gluon.WithGluonIDHeader())
 	}
 
 	// Create a new gluon server.

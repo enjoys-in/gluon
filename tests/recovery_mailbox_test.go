@@ -71,7 +71,7 @@ func TestRecoveryMBoxCanNotBeMovedOrCopiedInto(t *testing.T) {
 }
 
 func TestRecoveryMBoxCanBeMovedOutOf(t *testing.T) {
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withConnectorBuilder(&disableRemoveFromMailboxBuilder{})), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader(), withConnectorBuilder(&disableRemoveFromMailboxBuilder{})), func(client *client.Client, s *testSession) {
 		// Insert first message, fails.
 		require.Error(t, doAppendWithClient(client, "INBOX", buildRFC5322TestLiteral("To: Test@test.com"), time.Now()))
 		status, err := client.Status(ids.GluonRecoveryMailboxName, []goimap.StatusItem{goimap.StatusMessages})
@@ -110,7 +110,7 @@ func TestRecoveryMBoxCanBeMovedOutOf(t *testing.T) {
 }
 
 func TestRecoveryMBoxCanBeCopiedOutOf(t *testing.T) {
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withConnectorBuilder(&disableRemoveFromMailboxBuilder{})), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader(), withConnectorBuilder(&disableRemoveFromMailboxBuilder{})), func(client *client.Client, s *testSession) {
 		// Insert first message, fails.
 		require.Error(t, doAppendWithClient(client, "INBOX", buildRFC5322TestLiteral("To: Test@test.com"), time.Now()))
 		status, err := client.Status(ids.GluonRecoveryMailboxName, []goimap.StatusItem{goimap.StatusMessages})
@@ -298,7 +298,7 @@ func TestRecoveryMailboxDoesNotStoreMessageWhichExceedLimit(t *testing.T) {
 }
 
 func TestRecoveryMBoxCanBeCopiedOutOfDedup(t *testing.T) {
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withConnectorBuilder(&recoveryDedupConnectorConnectorBuilder{})), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader(), withConnectorBuilder(&recoveryDedupConnectorConnectorBuilder{})), func(client *client.Client, s *testSession) {
 		// Insert first message, fails.
 		require.Error(t, doAppendWithClient(client, "INBOX", buildRFC5322TestLiteral("To: Test@test.com"), time.Now()))
 		{
@@ -350,7 +350,7 @@ func TestRecoveryMBoxCanBeCopiedOutOfDedup(t *testing.T) {
 }
 
 func TestRecoveryMBoxCanBeMovedOutOfDedup(t *testing.T) {
-	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withConnectorBuilder(&recoveryDedupConnectorConnectorBuilder{})), func(client *client.Client, s *testSession) {
+	runOneToOneTestClientWithAuth(t, defaultServerOptions(t, withGluonIDHeader(), withConnectorBuilder(&recoveryDedupConnectorConnectorBuilder{})), func(client *client.Client, s *testSession) {
 		// Insert first message, fails.
 		require.Error(t, doAppendWithClient(client, "INBOX", buildRFC5322TestLiteral("To: Test@test.com"), time.Now()))
 		{

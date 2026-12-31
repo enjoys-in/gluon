@@ -55,6 +55,8 @@ type Backend struct {
 
 	database db.ClientInterface
 
+	gluonIDHeader bool
+
 	panicHandler async.PanicHandler
 
 	log *logrus.Entry
@@ -161,7 +163,7 @@ func (b *Backend) AddUser(ctx context.Context, userID string, conn connector.Con
 		}
 	}
 
-	user, err := newUser(ctx, userID, database, conn, storeBuilder, b.delim, b.imapLimits, uidValidityGenerator, b.panicHandler)
+	user, err := newUser(ctx, userID, database, conn, storeBuilder, b.delim, b.imapLimits, uidValidityGenerator, b.panicHandler, b.gluonIDHeader)
 	if err != nil {
 		return false, err
 	}
