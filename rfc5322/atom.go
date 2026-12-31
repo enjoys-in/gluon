@@ -3,7 +3,6 @@ package rfc5322
 // 3.2.4.  Quoted Strings
 
 import (
-	"fmt"
 	"io"
 	"mime"
 
@@ -175,9 +174,10 @@ func parseEncodedAtom(p *rfcparser.Parser) (parserString, error) {
 
 	decoder := mime.WordDecoder{CharsetReader: CharsetReader}
 
+	// A word in an unknown charset or with broken encoding is kept as written (RFC 2047 section 6.1), not an error.
 	decoded, err := decoder.Decode(fullWord)
 	if err != nil {
-		return parserString{}, p.MakeErrorAtOffset(fmt.Sprintf("failed to decode encoded atom: %v", err), startOffset)
+		decoded = fullWord
 	}
 
 	return parserString{
