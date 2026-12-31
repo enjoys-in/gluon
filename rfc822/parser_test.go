@@ -350,3 +350,72 @@ func TestParserAccessingInvalidPartDoesNotCrash(t *testing.T) {
 	_, err := section.Part(2, 3)
 	require.Error(t, err)
 }
+
+func TestSectionPartOfMessageRFC822(t *testing.T) {
+	const inner = "From: sub@domain.org\r\nSubject: submsg\r\n\r\nHello world\r\n"
+
+	section := Parse([]byte("Content-Type: message/rfc822\r\n\r\nContent-Type: message/rfc822\r\n\r\n" + inner))
+
+	for _, test := range []struct {
+		part []int
+		body string
+	}{
+		{part: []int{1}, body: "Content-Type: message/rfc822\r\n\r\n" + inner},
+		{part: []int{1, 1}, body: inner},
+		{part: []int{1, 1, 1}, body: "Hello world\r\n"},
+	} {
+		part, err := section.Part(test.part...)
+		require.NoError(t, err)
+		assert.Equal(t, test.body, string(part.Body()))
+	}
+
+	for _, part := range [][]int{{2}, {1, 2}, {1, 1, 2}, {1, 1, 1, 1}, {0}} {
+		_, err := section.Part(part...)
+		require.ErrorIs(t, err, ErrNoSuchPart)
+	}
+}
+
+func TestSectionPartOfDigest(t *testing.T) {
+	const literal = "Content-Type: multipart/digest; boundary=foo\r\n\r\n" +
+		"--foo\r\n\r\nFrom: m1@example.com\r\n\r\nm1 body\r\n" +
+		"--foo\r\nContent-Type: text/plain\r\n\r\nm2 body\r\n" +
+		"--foo--\r\n"
+
+	section := Parse([]byte(literal))
+
+	part, err := section.Part(1)
+	require.NoError(t, err)
+
+	contentType, _, err := part.ContentType()
+	require.NoError(t, err)
+	assert.Equal(t, MessageRFC822, contentType)
+
+	part, err = section.Part(1, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "m1 body", string(part.Body()))
+
+	part, err = section.Part(2)
+	require.NoError(t, err)
+
+	contentType, _, err = part.ContentType()
+	require.NoError(t, err)
+	assert.Equal(t, TextPlain, contentType)
+
+	_, err = section.Part(2, 1)
+	require.ErrorIs(t, err, ErrNoSuchPart)
+}
+
+func TestSectionDecodedBodyLenientBase64(t *testing.T) {
+	for encoded, decoded := range map[string]string{
+		"  aGVs    \r\n bG8g  \r\n   d29y  \t \r\n    bGQ= \r\n": "hello world",
+		"aGVsbG8gd29ybGQ":           "hello world",
+		"aGVsbG8*gd29y!bGQ=":        "hello world",
+		"aGk=\r\nIGlnbm9yZWQ=\r\n":  "hi",
+		"aGVsbG8gd29ybGQh\r\nY\r\n": "hello world!",
+		"":                          "",
+	} {
+		body, err := Parse([]byte("Content-Transfer-Encoding: BASE64 \r\n\r\n" + encoded)).DecodedBody()
+		require.NoError(t, err)
+		assert.Equal(t, decoded, string(body), encoded)
+	}
+}

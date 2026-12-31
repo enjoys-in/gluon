@@ -138,3 +138,16 @@ This part does not end with a linebreak.`, string(parts[0].Data))
 This part does end with a linebreak.
 `, string(parts[1].Data))
 }
+
+func TestScannerBoundaryWithTransportPadding(t *testing.T) {
+	const literal = "prologue\r\n--foo \r\nbody1\r\n--foo\t \r\nbody2\r\n--foo bar\r\nbody3\r\n--foo-- \r\nepilogue\r\n"
+
+	scanner, err := NewByteScanner([]byte(literal), []byte("foo"))
+	require.NoError(t, err)
+
+	parts := scanner.ScanAll()
+	require.Len(t, parts, 2)
+
+	assert.Equal(t, "body1", string(parts[0].Data))
+	assert.Equal(t, "body2\r\n--foo bar\r\nbody3", string(parts[1].Data))
+}

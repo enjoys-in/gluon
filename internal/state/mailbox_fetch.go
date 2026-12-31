@@ -393,6 +393,8 @@ func fetchBodyLiteral(section command.BodySection, fc *fetchContext) ([]byte, st
 func fetchBodySection(section command.BodySection, fc *fetchContext) ([]byte, error) {
 	root := fc.parse()
 
+	var isPart bool
+
 	switch v := section.(type) {
 	case *command.BodySectionPart:
 		if len(v.Part) > 0 {
@@ -403,6 +405,7 @@ func fetchBodySection(section command.BodySection, fc *fetchContext) ([]byte, er
 
 			root = p
 			section = v.Section
+			isPart = true
 		}
 	default:
 	}
@@ -411,8 +414,13 @@ func fetchBodySection(section command.BodySection, fc *fetchContext) ([]byte, er
 		return nil, fmt.Errorf("invalid section part")
 	}
 
-	// HEADER and TEXT keywords should handle embedded message/rfc822 parts!
+	// HEADER and TEXT keywords should handle embedded message/rfc822 parts! Without a part number they refer to the
+	// message itself, whatever its type.
 	handleEmbeddedParts := func(root *rfc822.Section) (*rfc822.Section, error) {
+		if !isPart {
+			return root, nil
+		}
+
 		contentType, _, err := root.ContentType()
 		if err != nil {
 			return nil, err

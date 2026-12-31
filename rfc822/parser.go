@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"mime/quotedprintable"
+	"strings"
 
 	"github.com/sirupsen/logrus"
 )
@@ -21,6 +21,7 @@ type Section struct {
 	body         int
 	end          int
 	children     []*Section
+	digestPart   bool
 }
 
 func Parse(literal []byte) *Section {
@@ -48,6 +49,11 @@ func (section *Section) ContentType() (MIMEType, map[string]string, error) {
 	}
 
 	contentType := header.Get("Content-Type")
+
+	// RFC 2046 section 5.1.5: the default type of a part of a multipart/digest is message/rfc822.
+	if contentType == "" && section.digestPart {
+		contentType = string(MessageRFC822)
+	}
 
 	mimeType, values, err := ParseMIMEType(contentType)
 	if err != nil {
@@ -86,7 +92,7 @@ func (section *Section) DecodedBody() ([]byte, error) {
 		return nil, err
 	}
 
-	switch header.Get("Content-Transfer-Encoding") {
+	switch strings.ToLower(strings.TrimSpace(header.Get("Content-Transfer-Encoding"))) {
 	case "base64":
 		return base64Decode(section.Body())
 
@@ -112,29 +118,64 @@ func (section *Section) Children() ([]*Section, error) {
 	return section.children, nil
 }
 
+// Part returns the body part of the message with the given part number (RFC 3501 section 6.4.5). The body of a
+// message that is not multipart is its part 1.
 func (section *Section) Part(identifier ...int) (*Section, error) {
-	if len(identifier) > 0 {
-		children, err := section.Children()
-		if err != nil {
-			return nil, err
-		}
-
-		if identifier[0] <= 0 || identifier[0]-1 > len(children) {
-			return nil, ErrNoSuchPart
-		}
-
-		if len(children) != 0 {
-			childIndex := identifier[0] - 1
-
-			if childIndex >= len(children) {
-				return nil, fmt.Errorf("invalid part index")
-			}
-
-			return children[identifier[0]-1].Part(identifier[1:]...)
-		}
+	if len(identifier) == 0 {
+		return section, nil
 	}
 
-	return section, nil
+	contentType, _, err := section.ContentType()
+	if err != nil {
+		return nil, err
+	}
+
+	if contentType.IsMultiPart() {
+		return section.childPart(identifier...)
+	}
+
+	if identifier[0] != 1 {
+		return nil, ErrNoSuchPart
+	}
+
+	return section.subPart(identifier[1:]...)
+}
+
+// subPart returns the part with the given part number inside the body part: a part of a multipart, or a part of
+// the message held by a message/rfc822.
+func (section *Section) subPart(identifier ...int) (*Section, error) {
+	if len(identifier) == 0 {
+		return section, nil
+	}
+
+	contentType, _, err := section.ContentType()
+	if err != nil {
+		return nil, err
+	}
+
+	switch {
+	case contentType.IsMultiPart():
+		return section.childPart(identifier...)
+
+	case contentType == MessageRFC822:
+		return parse(section.literal, section.identifier, section.body, section.end).Part(identifier...)
+
+	default:
+		return nil, ErrNoSuchPart
+	}
+}
+
+func (section *Section) childPart(identifier ...int) (*Section, error) {
+	children, err := section.Children()
+	if err != nil {
+		return nil, err
+	}
+
+	if identifier[0] <= 0 || identifier[0] > len(children) {
+		return nil, ErrNoSuchPart
+	}
+
+	return children[identifier[0]-1].subPart(identifier[1:]...)
 }
 
 func (section *Section) Walk(f func(*Section) error) error {
@@ -191,6 +232,8 @@ func (section *Section) load() error {
 				section.body+res.Offset+len(res.Data),
 			)
 
+			child.digestPart = contentType == "multipart/digest"
+
 			section.children = append(section.children, child)
 		}
 	}
@@ -241,10 +284,28 @@ func parse(literal []byte, identifier []int, begin, end int) *Section {
 	}
 }
 
+// base64Decode follows RFC 2045 section 6.8: characters outside the base64 alphabet are ignored, and the data ends
+// at the first "=". Missing padding is tolerated.
 func base64Decode(b []byte) ([]byte, error) {
-	res := make([]byte, base64.StdEncoding.DecodedLen(len(b)))
+	data := make([]byte, 0, len(b))
 
-	n, err := base64.StdEncoding.Decode(res, b)
+	for _, c := range b {
+		if c == '=' {
+			break
+		}
+
+		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '+' || c == '/' {
+			data = append(data, c)
+		}
+	}
+
+	if len(data)%4 == 1 {
+		data = data[:len(data)-1]
+	}
+
+	res := make([]byte, base64.RawStdEncoding.DecodedLen(len(data)))
+
+	n, err := base64.RawStdEncoding.Decode(res, data)
 	if err != nil {
 		return nil, err
 	}

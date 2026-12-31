@@ -1,11 +1,7 @@
 package state
 
 import (
-	"bytes"
-	"encoding/base64"
 	"errors"
-	"io"
-	"mime/quotedprintable"
 	"strings"
 
 	"github.com/ProtonMail/gluon/imap/command"
@@ -65,20 +61,13 @@ func fetchBinaryContent(part []int, fc *fetchContext) ([]byte, error) {
 
 		return section.Body(), nil
 
-	case "base64":
+	case "base64", "quoted-printable":
 		// A whole message cannot be sent without its encoding: its header would no longer describe it.
 		if len(part) == 0 {
 			return nil, ErrUnknownCTE
 		}
 
-		return io.ReadAll(base64.NewDecoder(base64.StdEncoding, bytes.NewReader(section.Body())))
-
-	case "quoted-printable":
-		if len(part) == 0 {
-			return nil, ErrUnknownCTE
-		}
-
-		return io.ReadAll(quotedprintable.NewReader(bytes.NewReader(section.Body())))
+		return section.DecodedBody()
 
 	default:
 		return nil, ErrUnknownCTE

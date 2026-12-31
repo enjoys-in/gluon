@@ -55,8 +55,12 @@ func indexOfNewLineAfterBoundary(data []byte) int {
 		return 0
 	}
 
-	// consume extra '\r's
+	// RFC 2046 section 5.1.1: a boundary line can end with white space (transport padding).
 	index := 0
+	for ; index < dataLen && (data[index] == ' ' || data[index] == '\t'); index++ {
+	}
+
+	// consume extra '\r's
 	for ; index < dataLen && data[index] == '\r'; index++ {
 	}
 

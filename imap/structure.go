@@ -52,7 +52,13 @@ func structure(section *rfc822.Section, fields *paramList, writer *dualParListWr
 		return err
 	}
 
-	if len(children) == 0 {
+	contentType, _, err := section.ContentType()
+	if err != nil {
+		return err
+	}
+
+	// The children of a message/rfc822 are those of the message it holds: it is described as a single part.
+	if len(children) == 0 || !contentType.IsMultiPart() {
 		return singlePartStructure(section, fields, writer, depth)
 	}
 
@@ -133,6 +139,8 @@ func singlePartStructure(section *rfc822.Section, fields *paramList, writer *dua
 		if err := envelope(header, fields, writer); err != nil {
 			return err
 		}
+
+		writer.writeByte(' ')
 
 		cstruct := fields.newChildList(writer)
 

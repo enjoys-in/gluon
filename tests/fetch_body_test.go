@@ -190,7 +190,7 @@ func TestFetchStructureEmbedded(t *testing.T) {
 					builder.wantLines(1)
 				})
 				builder.wantPart(func(builder *bodyStructureValidatorBuilder) {
-					builder.wantMIMEType("multipart")
+					builder.wantMIMEType("message")
 					builder.wantMIMESubType("rfc822")
 					builder.wantParams(map[string]string{
 						"name": "test.eml",
@@ -199,23 +199,34 @@ func TestFetchStructureEmbedded(t *testing.T) {
 						"filename": "test.eml",
 					})
 					builder.wantDisposition("attachment")
-					builder.wantPart(func(builder *bodyStructureValidatorBuilder) {
-						builder.wantMIMEType("text")
-						builder.wantMIMESubType("plain")
-						builder.wantSize(36)
-						builder.wantParams(map[string]string{
-							"charset": "us-ascii",
-						})
-						builder.wantLines(4)
+					builder.wantSize(323)
+					builder.wantLines(16)
+					builder.wantRFCEnvelope(func(builder *envelopeValidatorBuilder) {
+						builder.wantSubject("Fwd: embedded")
+						builder.validator.validateTo = func(testing.TB, []*goimap.Address) {}
 					})
-					builder.wantPart(func(builder *bodyStructureValidatorBuilder) {
-						builder.wantMIMEType("text")
-						builder.wantMIMESubType("plain")
-						builder.wantSize(26)
-						builder.wantParams(map[string]string{
-							"charset": "us-ascii",
+					builder.wantRFCBodyStructure(func(builder *bodyStructureValidatorBuilder) {
+						builder.wantMIMEType("multipart")
+						builder.wantMIMESubType("mixed")
+						builder.wantParams(map[string]string{"boundary": "embedded-boundary"})
+						builder.wantPart(func(builder *bodyStructureValidatorBuilder) {
+							builder.wantMIMEType("text")
+							builder.wantMIMESubType("plain")
+							builder.wantSize(36)
+							builder.wantParams(map[string]string{
+								"charset": "us-ascii",
+							})
+							builder.wantLines(4)
 						})
-						builder.wantLines(1)
+						builder.wantPart(func(builder *bodyStructureValidatorBuilder) {
+							builder.wantMIMEType("text")
+							builder.wantMIMESubType("plain")
+							builder.wantSize(26)
+							builder.wantParams(map[string]string{
+								"charset": "us-ascii",
+							})
+							builder.wantLines(1)
+						})
 					})
 				})
 			})
