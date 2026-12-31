@@ -12,6 +12,30 @@ For upstream issue ProtonMail/gluon#302. Reproduce with `run-wsl.sh build` then 
   connections from WSL2 (NAT mode).
 - Every scripted test runs against a new demo with an empty data dir.
 
+## Re-run after the conformance fixes (2026-12-31, branch `fix/imaptest-conformance`, at `3045d11`)
+
+| demo build | pass | fail | skipped |
+|---|---|---|---|
+| `default` | 29 (was 22) | 34 (was 41) | 11 |
+| `lenient` | 53 (was 31) | 10 (was 32) | 11 |
+
+`sort-addresses` was fixed after this run (`a6c8a23`, a group sorts by its name), so `lenient` is 54/9 on the branch head.
+The `default` failures that pass with `lenient` are tests whose mbox lacks From or Date (APPEND refuses them by default).
+
+Still failing with `lenient`, by decision or because the test is not what the RFC says:
+
+| test | reason |
+|---|---|
+| fetch-body-mime, fetch-binary-mime, first command of each fetch-body-message-rfc822* | the `X-Pm-Gluon-Id` header gluon adds to stored messages (kept: it is how gluon recognises a re-appended message); every part and section check now passes |
+| subscribe, listext | CREATE subscribes the new mailbox (kept: clients rely on it); everything else in both tests passes |
+| uidbatches | ImapTest expects ranges as `1:6`; RFC 10022 sections 3.1.1/3.1.2 write them highest first (`6:1`), as gluon does. Gluon also accepts batch sizes from 10 (the RFC requires at least 500 to be supported) |
+| append-binary | an empty part is sent as `""` where ImapTest wants `{0}`; same value |
+
+The stress run had no server errors except two APPENDs refused for an RFC 2047 word in an unknown charset; that is fixed
+(`472d5c4`, the word is kept as written).
+
+## First run (before the fixes)
+
 ## Scripted tests (`test=` mode, imaptest/src/tests, 74 tests)
 
 | demo build | pass | fail | skipped (capability not advertised) |
