@@ -415,6 +415,9 @@ func (conn *Dummy) pushUpdate(update imap.Update) {
 
 	case *imap.MailboxUpdated:
 		conn.queue = removeMailboxUpdatedFromSlice(conn.queue, update.MailboxID)
+
+	case *imap.MailboxDeleted:
+		conn.queue = removeMailboxFromSlice(conn.queue, update.MailboxID)
 	}
 
 	conn.queue = append(conn.queue, update)
@@ -471,6 +474,45 @@ func removeMailboxUpdatedFromSlice(updates []imap.Update, mailboxID imap.Mailbox
 
 		return (!ok) || (u.MailboxID != mailboxID)
 	})
+}
+
+// removeMailboxFromSlice drops the queued updates about a mailbox that was deleted before they were sent. Gluon already
+// applied them, and once the mailbox is gone they would refer to a mailbox Gluon no longer has, or whose name another
+// mailbox has taken.
+func removeMailboxFromSlice(updates []imap.Update, mailboxID imap.MailboxID) []imap.Update {
+	updates = utils.Filter(updates, func(update imap.Update) bool {
+		switch u := update.(type) {
+		case *imap.MailboxCreated:
+			return u.Mailbox.ID != mailboxID
+
+		case *imap.MailboxUpdated:
+			return u.MailboxID != mailboxID
+
+		case *imap.MessagesCreated:
+			u.Messages = utils.Filter(u.Messages, func(message *imap.MessageCreated) bool {
+				if !slices.Contains(message.MailboxIDs, mailboxID) {
+					return true
+				}
+
+				message.MailboxIDs = utils.Filter(message.MailboxIDs, func(id imap.MailboxID) bool {
+					return id != mailboxID
+				})
+
+				return len(message.MailboxIDs) > 0
+			})
+
+			return len(u.Messages) > 0
+
+		case *imap.MessageMailboxesUpdated:
+			u.MailboxIDs = utils.Filter(u.MailboxIDs, func(id imap.MailboxID) bool {
+				return id != mailboxID
+			})
+		}
+
+		return true
+	})
+
+	return updates
 }
 
 func (conn *Dummy) validateName(name []string) (bool, error) {

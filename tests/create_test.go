@@ -158,7 +158,7 @@ func TestCreate_UIDValidity_Bumped(t *testing.T) {
 
 		// The mailboxes should all have a new UID validity.
 		s.withConnection(s.options.defaultUsername(), func(c *testConnection) {
-			currentUIDValidity = 14
+			currentUIDValidity = 11
 			c.C("tag select a").Sxe(fmt.Sprintf("UIDVALIDITY %v", currentUIDValidity)).OK("tag")
 			currentUIDValidity++
 			c.C("tag select b").Sxe(fmt.Sprintf("UIDVALIDITY %v", currentUIDValidity)).OK("tag")
