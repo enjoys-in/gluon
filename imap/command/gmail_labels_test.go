@@ -197,7 +197,7 @@ func TestParser_FetchCommandGmailLabelsChangedSince(t *testing.T) {
 func TestParser_FetchCommandGmailLabelsInvalid(t *testing.T) {
 	for _, input := range []string{
 		`tag FETCH 1 X-GM-LABEL`,
-		`tag FETCH 1 (X-GM-MSGID)`,
+		`tag FETCH 1 (X-GM-RAW)`,
 		`tag FETCH 1 X`,
 		`tag FETCH 1 (FLAGS X-GM-)`,
 	} {

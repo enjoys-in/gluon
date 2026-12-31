@@ -114,7 +114,7 @@ type Server struct {
 	// loginRequiresTLS refuses LOGIN and AUTHENTICATE on connections that are not encrypted yet.
 	loginRequiresTLS bool
 
-	// gmailExtension offers the Gmail X-GM-EXT-1 extension (X-GM-LABELS).
+	// gmailExtension offers the Gmail X-GM-EXT-1 extension (X-GM-LABELS, X-GM-MSGID, X-GM-THRID).
 	gmailExtension bool
 
 	uidValidityGenerator imap.UIDValidityGenerator

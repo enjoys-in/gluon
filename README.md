@@ -36,7 +36,7 @@ Advertised only with a server option:
 | `WithOAuthLogin()` | `AUTH=OAUTHBEARER` `AUTH=XOAUTH2` (the connector checks the token with `AuthorizeToken`) |
 | `WithLoginRequiresTLS()` | `LOGINDISABLED` until STARTTLS, and refuses LOGIN/AUTHENTICATE in clear text |
 | `WithMessageLimit(n)` | `MESSAGELIMIT=n` (RFC 9738): a command processes at most n messages |
-| `WithGmailExtension()` | `X-GM-EXT-1`: `X-GM-LABELS` in FETCH, STORE, SEARCH, SORT and THREAD |
+| `WithGmailExtension()` | `X-GM-EXT-1`: `X-GM-LABELS` in FETCH, STORE, SEARCH, SORT and THREAD; `X-GM-MSGID` and `X-GM-THRID` in FETCH, SEARCH, SORT and THREAD. `X-GM-RAW` is answered `BAD`. |
 
 Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `NOTIFY`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-METADATA`,
 `SAVELIMIT`, `JMAPACCESS`, SCRAM logins.
@@ -52,7 +52,7 @@ Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `NOTIFY`, `CONTEXT=SEARCH`/`C
 | `WithDisableAppendValidation()` | APPEND stores messages that fail the RFC 5322 header checks (old mail without `Date`, for imports). By default they are refused with `NO`. |
 | `WithNamespaces(imap.Namespaces)` | What NAMESPACE lists (personal, other users, shared). Default: `(("" "/")) NIL NIL`. |
 | `WithACLEnforcement()` | Commands check the rights from `GetMyMailboxRights` (RFC 4314 section 4) and answer `NO [NOPERM]` when a right is missing. By default rights are only reported. |
-| `WithGmailExtension()` | Gmail labels, see above. |
+| `WithGmailExtension()` | Gmail labels and message/thread IDs, see above. `X-GM-MSGID` is a 64-bit FNV-1a hash of the remote message ID (`imap.GmailMessageID`), the same in every mailbox. |
 | `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
 
 ## The connector
@@ -67,6 +67,7 @@ Optional interfaces, found by type assertion (a connector without them keeps com
 | Interface | Used for |
 |---|---|
 | `connector.GmailLabelConnector` | Gmail labels (`MarkMessagesWithGmailLabels`, `GetGmailLabels`, `GetGmailLabelMailboxID`). Labels mean whatever your backend says. |
+| `connector.GmailThreadConnector` | Gmail thread IDs (`GetGmailThreadIDs`, one call per command for all its messages). Without it, a message's `X-GM-THRID` is its `X-GM-MSGID`. |
 | `connector.NamespaceConnector` | Namespaces per user (`GetNamespaces`), e.g. shared mailboxes only for users who have shares. |
 
 Shared and other users' mailboxes are ordinary mailboxes the connector creates under the prefixes it gives in

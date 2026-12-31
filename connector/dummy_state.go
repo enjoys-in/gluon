@@ -29,6 +29,9 @@ type dummyState struct {
 	// gmailLabelMailboxes maps each Gmail label to the mailbox that holds the messages with the label.
 	gmailLabelMailboxes map[string]imap.MailboxID
 
+	// gmailThreadIDs holds the Gmail thread IDs set with SetGmailThreadID.
+	gmailThreadIDs map[imap.MessageID]uint64
+
 	lock sync.RWMutex
 }
 

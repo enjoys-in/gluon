@@ -350,6 +350,12 @@ func buildSearchOp(ctx context.Context, m *Mailbox, key command.SearchKey, decod
 	case *command.SearchKeyGmailLabels:
 		return buildSearchOpGmailLabels(ctx, m, key)
 
+	case *command.SearchKeyGmailMsgID:
+		return buildSearchOpGmailMsgID(key)
+
+	case *command.SearchKeyGmailThrID:
+		return buildSearchOpGmailThrID(ctx, m, key)
+
 	case *command.SearchKeyList:
 		return buildSearchOpList(ctx, m, key.Keys, decoder)
 

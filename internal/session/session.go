@@ -121,7 +121,7 @@ type Session struct {
 	// utf8Enabled is set once the client has enabled UTF8=ACCEPT: mailbox names are then UTF-8 in both directions.
 	utf8Enabled bool
 
-	// gmailExtension is true if the Gmail X-GM-EXT-1 extension is offered (X-GM-LABELS in FETCH, STORE and SEARCH).
+	// gmailExtension is true if the Gmail X-GM-EXT-1 extension is offered (X-GM-LABELS, X-GM-MSGID, X-GM-THRID).
 	gmailExtension bool
 
 	// panicHandler The panic handler.

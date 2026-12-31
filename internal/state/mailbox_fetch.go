@@ -162,6 +162,10 @@ func (m *Mailbox) Fetch(ctx context.Context, cmd *command.Fetch, ch chan respons
 			needsConnector = true
 
 			operations = append(operations, fetchGmailLabels(ctx, m))
+		case *command.FetchAttributeGmailMsgID:
+			operations = append(operations, fetchGmailMsgID)
+		case *command.FetchAttributeGmailThrID:
+			operations = append(operations, fetchGmailThrID(ctx, m, &snapMessages))
 		case *command.FetchAttributeBodySection:
 			needsLiteral = true
 			isBodyFetch = true

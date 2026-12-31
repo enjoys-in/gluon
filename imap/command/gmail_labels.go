@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ProtonMail/gluon/rfcparser"
 )
@@ -34,36 +35,84 @@ const (
 	StoreDataItemGmailLabels
 )
 
-// consumeGmailLabelsName consumes what follows the "X" of "X-GM-LABELS"; the "X" itself has been read as a keyword.
-func consumeGmailLabelsName(p *rfcparser.Parser, name rfcparser.String, kind string) error {
-	if err := p.ConsumeBytesFold('-', 'G', 'M', '-', 'L', 'A', 'B', 'E', 'L', 'S'); err != nil {
-		return p.MakeErrorAtOffset(fmt.Sprintf("unknown %v '%v'", kind, name.Value), name.Offset)
+// consumeGmailName consumes what follows the "X" of an X-GM-EXT-1 name, the "X" itself having been read as a keyword,
+// and returns the name in upper case.
+func consumeGmailName(p *rfcparser.Parser, name rfcparser.String, kind string) (string, error) {
+	if err := p.ConsumeBytesFold('-', 'G', 'M', '-'); err != nil {
+		return "", p.MakeErrorAtOffset(fmt.Sprintf("unknown %v '%v'", kind, name.Value), name.Offset)
 	}
 
-	return nil
+	rest, err := p.CollectBytesWhileMatches(rfcparser.TokenTypeChar)
+	if err != nil {
+		return "", err
+	}
+
+	return "X-GM-" + strings.ToUpper(string(rest.Value)), nil
 }
 
-func handleGmailLabelsFetchAttribute(p *rfcparser.Parser, name rfcparser.String) (FetchAttribute, error) {
-	// fetch-att =/ "X-GM-LABELS"
-	if err := consumeGmailLabelsName(p, name, "fetch attribute"); err != nil {
-		return nil, err
-	}
-
-	return &FetchAttributeGmailLabels{}, nil
-}
-
-func handleGmailLabelsSearchKey(p *rfcparser.Parser, name rfcparser.String) (SearchKey, error) {
-	// search-key =/ "X-GM-LABELS" SP astring
-	if err := consumeGmailLabelsName(p, name, "search key"); err != nil {
-		return nil, err
-	}
-
-	value, err := parseStringKeyAString(p)
+func handleGmailFetchAttribute(p *rfcparser.Parser, name rfcparser.String) (FetchAttribute, error) {
+	// fetch-att =/ "X-GM-LABELS" / "X-GM-MSGID" / "X-GM-THRID"
+	gmName, err := consumeGmailName(p, name, "fetch attribute")
 	if err != nil {
 		return nil, err
 	}
 
-	return &SearchKeyGmailLabels{Value: value}, nil
+	switch gmName {
+	case "X-GM-LABELS":
+		return &FetchAttributeGmailLabels{}, nil
+	case "X-GM-MSGID":
+		return &FetchAttributeGmailMsgID{}, nil
+	case "X-GM-THRID":
+		return &FetchAttributeGmailThrID{}, nil
+	default:
+		return nil, p.MakeErrorAtOffset(fmt.Sprintf("unknown fetch attribute '%v'", gmName), name.Offset)
+	}
+}
+
+func handleGmailSearchKey(p *rfcparser.Parser, name rfcparser.String) (SearchKey, error) {
+	// search-key =/ "X-GM-LABELS" SP astring / "X-GM-MSGID" SP gm-id / "X-GM-THRID" SP gm-id
+	gmName, err := consumeGmailName(p, name, "search key")
+	if err != nil {
+		return nil, err
+	}
+
+	switch gmName {
+	case "X-GM-LABELS":
+		value, err := parseStringKeyAString(p)
+		if err != nil {
+			return nil, err
+		}
+
+		return &SearchKeyGmailLabels{Value: value}, nil
+
+	case "X-GM-MSGID":
+		value, err := parseGmailID(p, gmName)
+		if err != nil {
+			return nil, err
+		}
+
+		return &SearchKeyGmailMsgID{Value: value}, nil
+
+	case "X-GM-THRID":
+		value, err := parseGmailID(p, gmName)
+		if err != nil {
+			return nil, err
+		}
+
+		return &SearchKeyGmailThrID{Value: value}, nil
+
+	case "X-GM-RAW":
+		// The argument is a Gmail search query, which Gluon cannot evaluate. It is read so that a literal is not left
+		// on the wire.
+		if _, err := parseStringKeyAString(p); err != nil {
+			return nil, err
+		}
+
+		return nil, p.MakeErrorAtOffset("X-GM-RAW is not supported", name.Offset)
+
+	default:
+		return nil, p.MakeErrorAtOffset(fmt.Sprintf("unknown search key '%v'", gmName), name.Offset)
+	}
 }
 
 func parseGmailLabelList(p *rfcparser.Parser) ([]string, error) {

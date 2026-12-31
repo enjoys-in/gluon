@@ -12,7 +12,7 @@ import (
 	"github.com/emersion/go-imap/utf7"
 )
 
-// ErrGmailExtensionDisabled is returned for X-GM-LABELS commands when X-GM-EXT-1 is not offered.
+// ErrGmailExtensionDisabled is returned for X-GM-EXT-1 commands when X-GM-EXT-1 is not offered.
 var ErrGmailExtensionDisabled = errors.New("X-GM-EXT-1 extension is not enabled")
 
 // EnableGmailExtension makes the session offer the Gmail X-GM-EXT-1 extension, before and after login.
@@ -22,30 +22,36 @@ func (s *Session) EnableGmailExtension() {
 	s.addCapability(imap.XGMEXT1)
 }
 
-// gmailLabelsFetchContext checks a FETCH of X-GM-LABELS, and marks the context so that the labels are sent the way
-// the client reads mailbox names.
+// gmailLabelsFetchContext checks a FETCH of the X-GM-EXT-1 attributes, and marks the context so that the labels are
+// sent the way the client reads mailbox names.
 func (s *Session) gmailLabelsFetchContext(ctx context.Context, cmd *command.Fetch) (context.Context, error) {
+	var utf8 bool
+
 	for _, attribute := range cmd.Attributes {
-		if _, ok := attribute.(*command.FetchAttributeGmailLabels); !ok {
+		switch attribute.(type) {
+		case *command.FetchAttributeGmailLabels:
+			utf8 = s.utf8Enabled
+
+		case *command.FetchAttributeGmailMsgID, *command.FetchAttributeGmailThrID:
+
+		default:
 			continue
 		}
 
 		if !s.gmailExtension {
 			return ctx, ErrGmailExtensionDisabled
 		}
+	}
 
-		if s.utf8Enabled {
-			return contexts.AsUTF8Accept(ctx), nil
-		}
-
-		return ctx, nil
+	if utf8 {
+		return contexts.AsUTF8Accept(ctx), nil
 	}
 
 	return ctx, nil
 }
 
-// decodeGmailLabelsSearchKeys checks the X-GM-LABELS search keys, including nested ones, and converts their labels to
-// UTF-8 in place.
+// decodeGmailLabelsSearchKeys checks the X-GM-EXT-1 search keys, including nested ones, and converts the labels of the
+// X-GM-LABELS keys to UTF-8 in place.
 func (s *Session) decodeGmailLabelsSearchKeys(keys []command.SearchKey) error {
 	for _, key := range keys {
 		switch key := key.(type) {
@@ -55,6 +61,11 @@ func (s *Session) decodeGmailLabelsSearchKeys(keys []command.SearchKey) error {
 			}
 
 			key.Value = s.gmailLabelToUTF8(key.Value)
+
+		case *command.SearchKeyGmailMsgID, *command.SearchKeyGmailThrID:
+			if !s.gmailExtension {
+				return ErrGmailExtensionDisabled
+			}
 
 		case *command.SearchKeyNot:
 			if err := s.decodeGmailLabelsSearchKeys([]command.SearchKey{key.Key}); err != nil {

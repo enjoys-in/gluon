@@ -149,4 +149,7 @@ type Connector interface {
 	// GetGmailLabelMailboxID returns the mailbox that holds the messages with the Gmail label, or false if there is no
 	// such label. An error means the label could not be looked up, which must not be taken for "no message has it".
 	GetGmailLabelMailboxID(ctx context.Context, label string) (imap.MailboxID, bool, error)
+
+	// GetGmailThreadIDs returns the Gmail thread IDs the connector knows for the messages, none if it keeps no threads.
+	GetGmailThreadIDs(ctx context.Context, messageIDs []imap.MessageID) (map[imap.MessageID]uint64, error)
 }

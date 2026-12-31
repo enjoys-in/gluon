@@ -339,8 +339,10 @@ func (withGmailExtension) config(builder *serverBuilder) {
 
 // WithGmailExtension offers the Gmail X-GM-EXT-1 extension: X-GM-LABELS in FETCH, STORE and SEARCH, and X-GM-EXT-1 in
 // CAPABILITY before and after login. The connector keeps the labels by implementing connector.GmailLabelConnector;
-// without it, X-GM-LABELS commands fail with connector.ErrGmailLabelsNotSupported. Without this option, X-GM-EXT-1 is
-// not advertised and X-GM-LABELS commands are answered BAD.
+// without it, X-GM-LABELS commands fail with connector.ErrGmailLabelsNotSupported. X-GM-MSGID and X-GM-THRID are
+// offered in FETCH and SEARCH: the message ID is imap.GmailMessageID of the message, and the thread ID comes from
+// connector.GmailThreadConnector, or is the message ID without it. X-GM-RAW is answered BAD. Without this option,
+// X-GM-EXT-1 is not advertised and X-GM-LABELS, X-GM-MSGID and X-GM-THRID are answered BAD.
 func WithGmailExtension() Option {
 	return &withGmailExtension{}
 }
