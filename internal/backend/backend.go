@@ -206,10 +206,7 @@ func (b *Backend) RemoveUser(ctx context.Context, userID string, removeFiles boo
 }
 
 func (b *Backend) GetMailboxMessageCounts(ctx context.Context, userID string) (map[imap.MailboxID]int, error) {
-	b.usersLock.Lock()
-	defer b.usersLock.Unlock()
-
-	user, ok := b.users[userID]
+	user, ok := b.getUser(userID)
 	if !ok {
 		return nil, ErrNoSuchUser
 	}
@@ -237,10 +234,7 @@ func (b *Backend) GetMailboxMessageCounts(ctx context.Context, userID string) (m
 
 // GetAllMailboxRemoteIDs - Returns a slice of all remote labelIDs registered for a given user.
 func (b *Backend) GetAllMailboxRemoteIDs(ctx context.Context, userID string) ([]imap.MailboxID, error) {
-	b.usersLock.Lock()
-	defer b.usersLock.Unlock()
-
-	user, ok := b.users[userID]
+	user, ok := b.getUser(userID)
 	if !ok {
 		return nil, ErrNoSuchUser
 	}
@@ -349,6 +343,17 @@ func (b *Backend) authorizeUser(authorize func(connector.Connector) bool) (strin
 	return "", ErrNoSuchUser
 }
 
+// getUser holds the users lock only for the lookup. A read that then waits for the user's database, held by a
+// command whose connector call is slow, must not block the logins and the other users.
+func (b *Backend) getUser(userID string) (*user, bool) {
+	b.usersLock.Lock()
+	defer b.usersLock.Unlock()
+
+	user, ok := b.users[userID]
+
+	return user, ok
+}
+
 func (b *Backend) getStoreDir() string {
 	return b.dataDir
 }
@@ -358,10 +363,7 @@ func (b *Backend) getDBDir() string {
 }
 
 func (b *Backend) GetUserMailboxByName(ctx context.Context, addrID string, mailboxName []string) (imap.MailboxData, error) {
-	b.usersLock.Lock()
-	defer b.usersLock.Unlock()
-
-	user, ok := b.users[addrID]
+	user, ok := b.getUser(addrID)
 	if !ok {
 		return imap.MailboxData{}, ErrNoSuchUser
 	}
@@ -371,10 +373,7 @@ func (b *Backend) GetUserMailboxByName(ctx context.Context, addrID string, mailb
 }
 
 func (b *Backend) GetUserMailboxCountByInternalID(ctx context.Context, addrID string, internalID imap.InternalMailboxID) (int, error) {
-	b.usersLock.Lock()
-	defer b.usersLock.Unlock()
-
-	user, ok := b.users[addrID]
+	user, ok := b.getUser(addrID)
 	if !ok {
 		return 0, ErrNoSuchUser
 	}
