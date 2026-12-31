@@ -15,11 +15,11 @@ func TestParseAddressListGroupMembers(t *testing.T) {
 
 	for input, want := range map[string][]*mail.Address{
 		`Team:alice@example.com, bob@example.com;`:                       {alice, bob},
-		`"Team":alice@example.com, "Bob" <bob@example.com>;`:            {alice, {Name: "Bob", Address: "bob@example.com"}},
-		`Team: alice@example.com , , bob@example.com ;`:                 {alice, bob},
+		`"Team":alice@example.com, "Bob" <bob@example.com>;`:             {alice, {Name: "Bob", Address: "bob@example.com"}},
+		`Team: alice@example.com , , bob@example.com ;`:                  {alice, bob},
 		`Team:alice@example.com,(comment) bob@example.com;, carol@x.org`: {alice, bob, {Address: "carol@x.org"}},
-		`Team:alice@example.com,;`:                                      {alice},
-		`"undisclosed-recipients (utajeni adresati)":;`:                 nil,
+		`Team:alice@example.com,;`:                                       {alice},
+		`"undisclosed-recipients (utajeni adresati)":;`:                  nil,
 	} {
 		got, err := rfc5322.ParseAddressList(input)
 		require.NoError(t, err, input)
