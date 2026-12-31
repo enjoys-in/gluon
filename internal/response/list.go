@@ -13,6 +13,7 @@ type list struct {
 	att       imap.FlagSet
 	childInfo []string
 	oldName   string
+	xlist     bool
 }
 
 func List() *list {
@@ -21,6 +22,12 @@ func List() *list {
 
 func (r *list) WithName(name string) *list {
 	r.name = name
+	return r
+}
+
+// WithXList makes it an XLIST response (Gmail).
+func (r *list) WithXList() *list {
+	r.xlist = true
 	return r
 }
 
@@ -56,7 +63,12 @@ func (r *list) String() string {
 		del = strconv.Quote(r.del)
 	}
 
-	res := fmt.Sprintf(`* LIST (%v) %v %v`, join(r.att.ToSlice()), del, strconv.Quote(r.name))
+	keyword := "LIST"
+	if r.xlist {
+		keyword = "XLIST"
+	}
+
+	res := fmt.Sprintf(`* %v (%v) %v %v`, keyword, join(r.att.ToSlice()), del, strconv.Quote(r.name))
 
 	var extended []string
 

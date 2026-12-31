@@ -37,6 +37,7 @@ Advertised only with a server option:
 | `WithLoginRequiresTLS()` | `LOGINDISABLED` until STARTTLS, and refuses LOGIN/AUTHENTICATE in clear text |
 | `WithMessageLimit(n)` | `MESSAGELIMIT=n` (RFC 9738): a command processes at most n messages |
 | `WithGmailExtension()` | `X-GM-EXT-1`: `X-GM-LABELS` in FETCH, STORE, SEARCH, SORT and THREAD; `X-GM-MSGID` and `X-GM-THRID` in FETCH, SEARCH, SORT and THREAD. `X-GM-RAW` is answered `BAD`. |
+| `WithXList()` | `XLIST`: Gmail's older LIST, with `\Inbox` on INBOX and `\AllMail`, `\Spam`, `\Starred` for `\All`, `\Junk`, `\Flagged` |
 | `WithCompress()` | `COMPRESS=DEFLATE` (RFC 4978): after login the connection is compressed both ways, over TLS too |
 
 `NOTIFY` sends changes as they happen, between commands too: EXISTS, EXPUNGE (VANISHED with QRESYNC) and FETCH
@@ -64,6 +65,7 @@ Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `CONTEXT=SEARCH`/`CONTEXT=SOR
 | `WithNotifyLimit(n)` | How many changes a NOTIFY session keeps before it delivers them (default 10000). Past it the session gets `* OK [NOTIFICATIONOVERFLOW]` and NOTIFY is off, as after `NOTIFY NONE`. |
 | `WithGluonIDHeader()` | Stores each message with an `X-Pm-Gluon-Id` header holding its internal ID, as upstream does. Clients see the header, and a message a client downloads and appends again (a copy by re-upload) is recognised instead of created twice. Off by default. |
 | `WithCopyFromReadOnly()` | COPY and UID COPY work in a mailbox opened with EXAMINE or selected read-only, as RFC 3501 allows; MOVE and STORE are still refused. Leave it off if your connector moves a message when it is added to another mailbox. |
+| `WithXList()` | Gmail XLIST, see above. |
 | `WithCompress()` | COMPRESS=DEFLATE, see above. |
 | `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
 

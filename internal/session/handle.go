@@ -91,7 +91,8 @@ func (s *Session) handleCommand(
 		*command.GetMetadata,
 		*command.Enable,
 		*command.Namespace,
-		*command.Notify:
+		*command.Notify,
+		*command.XList:
 		return s.handleAuthenticatedCommand(ctx, tag, cmd, ch)
 	case
 		*command.Check,
@@ -220,6 +221,10 @@ func (s *Session) handleAuthenticatedCommand(
 	case *command.List:
 		// 6.3.8. LIST Command
 		return s.handleList(ctx, tag, cmd, ch)
+
+	case *command.XList:
+		// Gmail XLIST
+		return s.handleXList(ctx, tag, cmd, ch)
 
 	case *command.LSub:
 		// 6.3.9. Lsub Command

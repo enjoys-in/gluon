@@ -121,6 +121,9 @@ type Session struct {
 	// copyFromReadOnly lets COPY copy messages out of a mailbox selected read-only.
 	copyFromReadOnly bool
 
+	// xlist offers Gmail's XLIST command.
+	xlist bool
+
 	// compressOffered offers COMPRESS=DEFLATE (RFC 4978). compressCh tells the command reader whether a COMPRESS
 	// command turned compression on.
 	compressOffered bool

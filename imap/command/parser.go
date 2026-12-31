@@ -107,6 +107,7 @@ func NewParser(s *rfcparser.Scanner, options ...Option) *Parser {
 		"getmetadata":    &GetMetadataCommandParser{},
 		"enable":         &EnableCommandParser{},
 		"notify":         &NotifyCommandParser{},
+		"xlist":          &XListCommandParser{},
 		"compress":       &CompressCommandParser{},
 	}
 

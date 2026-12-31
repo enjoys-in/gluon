@@ -123,6 +123,9 @@ type Server struct {
 	// copyFromReadOnly lets COPY copy messages out of a mailbox selected read-only.
 	copyFromReadOnly bool
 
+	// xlist offers Gmail's XLIST command.
+	xlist bool
+
 	// compress offers COMPRESS=DEFLATE (RFC 4978).
 	compress bool
 
@@ -460,6 +463,10 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 
 	if s.copyFromReadOnly {
 		s.sessions[nextID].EnableCopyFromReadOnly()
+	}
+
+	if s.xlist {
+		s.sessions[nextID].EnableXList()
 	}
 
 	if s.compress {

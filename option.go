@@ -484,6 +484,19 @@ func WithCopyFromReadOnly() Option {
 	return &withCopyFromReadOnly{}
 }
 
+type withXList struct{}
+
+func (withXList) config(builder *serverBuilder) {
+	builder.xlist = true
+}
+
+// WithXList offers Gmail's XLIST command, which older clients use instead of SPECIAL-USE. It lists mailboxes like LIST,
+// with \Inbox on INBOX and Gmail's names for the special-use attributes: \AllMail, \Spam and \Starred for \All, \Junk
+// and \Flagged.
+func WithXList() Option {
+	return &withXList{}
+}
+
 type withCompress struct{}
 
 func (withCompress) config(builder *serverBuilder) {
