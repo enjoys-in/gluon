@@ -164,6 +164,36 @@ func (r readOps) GetMailboxRecentCount(ctx context.Context, mboxID imap.Internal
 	return utils.MapQueryRow[int](ctx, r.qw, query)
 }
 
+// GetMailboxDeletedCount counts the messages that have \Deleted, which is kept per mailbox or with the message's flags.
+func (r readOps) GetMailboxDeletedCount(ctx context.Context, mboxID imap.InternalMailboxID) (int, error) {
+	spellings, err := r.getFlagSpellings(ctx, imap.FlagDeleted)
+	if err != nil {
+		return 0, err
+	}
+
+	if len(spellings) == 0 {
+		query := fmt.Sprintf("SELECT COUNT(*) FROM %v WHERE `%v` = TRUE",
+			v1.MailboxMessageTableName(mboxID),
+			v1.MailboxMessagesFieldDeleted,
+		)
+
+		return utils.MapQueryRow[int](ctx, r.qw, query)
+	}
+
+	query := fmt.Sprintf("SELECT COUNT(*) FROM %[1]v AS m WHERE `m`.`%[2]v` = TRUE OR EXISTS ("+
+		"SELECT 1 FROM `%[3]v` AS f WHERE `f`.`%[4]v` IN (%[5]v) AND `f`.`%[6]v` = `m`.`%[7]v`)",
+		v1.MailboxMessageTableName(mboxID),
+		v1.MailboxMessagesFieldDeleted,
+		v1.MessageFlagsTableName,
+		v1.MessageFlagsFieldValue,
+		utils.GenSQLIn(len(spellings)),
+		v1.MessageFlagsFieldMessageID,
+		v1.MailboxMessagesFieldMessageID,
+	)
+
+	return utils.MapQueryRow[int](ctx, r.qw, query, utils.MapSliceToAny(spellings)...)
+}
+
 func (r readOps) GetMailboxMessageCount(ctx context.Context, mboxID imap.InternalMailboxID) (int, error) {
 	query := fmt.Sprintf("SELECT COUNT(*) FROM %v",
 		v1.MailboxMessageTableName(mboxID),

@@ -14,6 +14,7 @@ type MailboxStatus struct {
 	Messages    int
 	Recent      int
 	Unseen      int
+	Deleted     int
 	UIDNext     imap.UID
 	UIDValidity imap.UID
 	Size        int
@@ -53,6 +54,9 @@ func (state *State) MailboxStatus(ctx context.Context, name string, attributes [
 			case command.StatusAttributeUnseen:
 				status.Unseen, err = client.GetMailboxUnseenCount(ctx, mbox.ID)
 
+			case command.StatusAttributeDeleted:
+				status.Deleted, err = client.GetMailboxDeletedCount(ctx, mbox.ID)
+
 			case command.StatusAttributeUIDNext:
 				status.UIDNext, err = client.GetMailboxUID(ctx, mbox.ID)
 
@@ -90,6 +94,7 @@ func (m *Mailbox) Status(ctx context.Context, attributes []command.StatusAttribu
 		Messages:    m.Count(),
 		Recent:      m.GetMessagesWithFlagCount(imap.FlagRecent),
 		Unseen:      m.GetMessagesWithoutFlagCount(imap.FlagSeen),
+		Deleted:     m.GetMessagesWithFlagCount(imap.FlagDeleted),
 		UIDNext:     uidNext,
 		UIDValidity: m.UIDValidity(),
 		MailboxID:   m.ObjectID(),

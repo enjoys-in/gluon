@@ -6,4 +6,5 @@ const (
 	StatusUIDNext     = `UIDNEXT`
 	StatusUIDValidity = `UIDVALIDITY`
 	StatusUnseen      = `UNSEEN`
+	StatusDeleted     = `DELETED`
 )

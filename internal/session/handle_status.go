@@ -88,6 +88,9 @@ func (s *Session) statusItems(
 		case command.StatusAttributeUnseen:
 			items = append(items, response.ItemUnseen(uint32(status.Unseen)))
 
+		case command.StatusAttributeDeleted:
+			items = append(items, response.ItemDeleted(status.Deleted))
+
 		case command.StatusAttributeSize:
 			items = append(items, response.ItemSize(status.Size))
 
