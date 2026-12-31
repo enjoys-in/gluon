@@ -106,6 +106,7 @@ func NewParser(s *rfcparser.Scanner, options ...Option) *Parser {
 		"setmetadata":    &SetMetadataCommandParser{},
 		"getmetadata":    &GetMetadataCommandParser{},
 		"enable":         &EnableCommandParser{},
+		"notify":         &NotifyCommandParser{},
 	}
 
 	if !builder.disableIMAPAuthenticate {

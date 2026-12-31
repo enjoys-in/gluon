@@ -14,6 +14,9 @@ const (
 	AttrSubscribed  = `\Subscribed`
 	AttrNonExistent = `\NonExistent`
 
+	// AttrNoAccess marks a mailbox the user may list but not read (RFC 5465).
+	AttrNoAccess = `\NoAccess`
+
 	// Special Use attributes as defined in RFC-6154.
 	AttrAll     = `\All`
 	AttrArchive = `\Archive`

@@ -12,6 +12,7 @@ type list struct {
 	name, del string
 	att       imap.FlagSet
 	childInfo []string
+	oldName   string
 }
 
 func List() *list {
@@ -38,6 +39,12 @@ func (r *list) WithChildInfo(childInfo []string) *list {
 	return r
 }
 
+// WithOldName adds the OLDNAME extended data item of a renamed mailbox (RFC 5465 section 5.4).
+func (r *list) WithOldName(name string) *list {
+	r.oldName = name
+	return r
+}
+
 func (r *list) Send(s Session) error {
 	return s.WriteResponse(r.String())
 }
@@ -51,8 +58,18 @@ func (r *list) String() string {
 
 	res := fmt.Sprintf(`* LIST (%v) %v %v`, join(r.att.ToSlice()), del, strconv.Quote(r.name))
 
+	var extended []string
+
 	if len(r.childInfo) > 0 {
-		res += fmt.Sprintf(` ("CHILDINFO" (%v))`, join(xslices.Map(r.childInfo, strconv.Quote)))
+		extended = append(extended, fmt.Sprintf(`"CHILDINFO" (%v)`, join(xslices.Map(r.childInfo, strconv.Quote))))
+	}
+
+	if r.oldName != "" {
+		extended = append(extended, fmt.Sprintf(`"OLDNAME" (%v)`, strconv.Quote(r.oldName)))
+	}
+
+	if len(extended) > 0 {
+		res += " (" + join(extended) + ")"
 	}
 
 	return res
