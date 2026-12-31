@@ -41,7 +41,7 @@ func CreateMailboxMessageTableQuery(id imap.InternalMailboxID) string {
 	return fmt.Sprintf("CREATE TABLE `%[1]v` ("+
 		"`%[2]v` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `%[3]v` bool NOT NULL DEFAULT false, `%[4]v` bool NOT NULL DEFAULT true, "+
 		"`%[5]v` uuid NOT NULL UNIQUE, "+
-		"`%[6]v` string NOT NULL UNIQUE, "+
+		"`%[6]v` text NOT NULL UNIQUE, "+
 		"CONSTRAINT `%[1]v_message_id` FOREIGN KEY (`%[5]v`) REFERENCES `%[7]v` (`%[8]v`) ON DELETE SET NULL)",
 		tableName,
 		MailboxMessagesFieldUID,
