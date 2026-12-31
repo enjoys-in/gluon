@@ -964,3 +964,71 @@ func TestParse_AddressAngleAddrOnlyWithSeparator(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "test@user.com", addrList[0].Address)
 }
+
+func TestParseAddressGroups(t *testing.T) {
+	for _, test := range []struct {
+		input string
+		want  []*AddressGroup
+	}{
+		{
+			input: `group: g1@d1.org, g2@d2.org;, group2: g3@d3.org;`,
+			want: []*AddressGroup{
+				{Name: "group", IsGroup: true, Addresses: []*Address{{Address: "g1@d1.org"}, {Address: "g2@d2.org"}}},
+				{Name: "group2", IsGroup: true, Addresses: []*Address{{Address: "g3@d3.org"}}},
+			},
+		},
+		{
+			input: `group:;, group2: (foo) ;`,
+			want: []*AddressGroup{
+				{Name: "group", IsGroup: true},
+				{Name: "group2", IsGroup: true},
+			},
+		},
+		{
+			input: `a@x.org, "Team":b@x.org;, C <c@x.org>`,
+			want: []*AddressGroup{
+				{Addresses: []*Address{{Address: "a@x.org"}}},
+				{Name: "Team", IsGroup: true, Addresses: []*Address{{Address: "b@x.org"}}},
+				{Addresses: []*Address{{Name: "C", Address: "c@x.org"}}},
+			},
+		},
+		{
+			input: `user@domain (Real Name)`,
+			want:  []*AddressGroup{{Addresses: []*Address{{Name: "Real Name", Address: "user@domain"}}}},
+		},
+		{
+			input: `Name <user@domain> (not a name), other@domain (Other (nested) \) Name), "(quoted)"@domain`,
+			want: []*AddressGroup{
+				{Addresses: []*Address{{Name: "Name", Address: "user@domain"}}},
+				{Addresses: []*Address{{Name: "Other (nested) ) Name", Address: "other@domain"}}},
+				{Addresses: []*Address{{Address: "(quoted)@domain"}}},
+			},
+		},
+		{
+			input: `user@domain (=?utf-8?q?J=C3=B6rg?=)`,
+			want:  []*AddressGroup{{Addresses: []*Address{{Name: "Jörg", Address: "user@domain"}}}},
+		},
+		{
+			input: `<@route:user@domain>, Name <@a.org,@b.org:user@domain>`,
+			want: []*AddressGroup{
+				{Addresses: []*Address{{Route: "@route", Address: "user@domain"}}},
+				{Addresses: []*Address{{Name: "Name", Route: "@a.org,@b.org", Address: "user@domain"}}},
+			},
+		},
+	} {
+		t.Run(test.input, func(t *testing.T) {
+			got, err := ParseAddressGroups(test.input)
+			require.NoError(t, err)
+			require.Equal(t, test.want, got)
+		})
+	}
+
+	_, err := ParseAddressGroups(`group: <a@b.org`)
+	require.Error(t, err)
+}
+
+func TestParseAddressListIgnoresGroupsRoutesAndComments(t *testing.T) {
+	got, err := ParseAddressList(`group: g1@d1.org;, user@domain (Real Name), <@route:r@domain>`)
+	require.NoError(t, err)
+	require.Equal(t, []*mail.Address{{Address: "g1@d1.org"}, {Address: "user@domain"}, {Address: "r@domain"}}, got)
+}

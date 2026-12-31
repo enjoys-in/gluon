@@ -1,12 +1,12 @@
 package imap
 
 import (
-	"net/mail"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ProtonMail/gluon/pkg/utils"
+	"github.com/ProtonMail/gluon/rfc5322"
 )
 
 type parListWriter interface {
@@ -154,7 +154,9 @@ func (c *paramList) addMap(writer parListWriter, v map[string]string) *paramList
 	return c
 }
 
-func (c *paramList) addAddresses(writer parListWriter, v []*mail.Address) *paramList {
+// addAddresses writes an RFC 3501 address list, where a group is a (NIL NIL name NIL) start marker,
+// its members, and a (NIL NIL NIL NIL) end marker.
+func (c *paramList) addAddresses(writer parListWriter, v []*rfc5322.AddressGroup) *paramList {
 	if len(v) == 0 {
 		return c.addString(writer, "")
 	}
@@ -163,22 +165,36 @@ func (c *paramList) addAddresses(writer parListWriter, v []*mail.Address) *param
 
 	child := c.newChildList(writer)
 
-	for _, addr := range v {
-		var user, domain string
-
-		if split := strings.Split(addr.Address, "@"); len(split) == 2 {
-			user, domain = split[0], split[1]
-		}
-
+	addAddress := func(name, route, user, domain string) {
 		fields := child.newChildList(writer)
 
 		fields.
-			addString(writer, addr.Name).
-			addString(writer, "").
+			addString(writer, name).
+			addString(writer, route).
 			addString(writer, user).
 			addString(writer, domain)
 
 		fields.finish(writer)
+	}
+
+	for _, group := range v {
+		if group.IsGroup {
+			addAddress("", "", group.Name, "")
+		}
+
+		for _, addr := range group.Addresses {
+			var user, domain string
+
+			if split := strings.Split(addr.Address, "@"); len(split) == 2 {
+				user, domain = split[0], split[1]
+			}
+
+			addAddress(addr.Name, addr.Route, user, domain)
+		}
+
+		if group.IsGroup {
+			addAddress("", "", "", "")
+		}
 	}
 
 	child.finish(writer)

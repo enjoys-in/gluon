@@ -1,7 +1,6 @@
 package imap
 
 import (
-	"net/mail"
 	"strings"
 
 	"github.com/ProtonMail/gluon/rfc5322"
@@ -29,45 +28,26 @@ func envelope(header *rfc822.Header, c *paramList, writer parListWriter) error {
 		addString(writer, header.Get("Date")).
 		addString(writer, header.Get("Subject"))
 
-	if v, ok := header.GetChecked("From"); !ok {
-		fields.addString(writer, "")
-	} else {
-		fields.addAddresses(writer, tryParseAddressList(v))
+	// RFC 3501: an absent or empty Sender or Reply-To is set to the From value.
+	from := tryParseAddressList(header.Get("From"))
+
+	sender := tryParseAddressList(header.Get("Sender"))
+	if len(sender) == 0 {
+		sender = from
 	}
 
-	if v, ok := header.GetChecked("Sender"); ok {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	} else if v, ok := header.GetChecked("From"); ok {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	} else {
-		fields.addString(writer, "")
+	replyTo := tryParseAddressList(header.Get("Reply-To"))
+	if len(replyTo) == 0 {
+		replyTo = from
 	}
 
-	if v, ok := header.GetChecked("Reply-To"); ok {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	} else if v, ok := header.GetChecked("From"); ok {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	} else {
-		fields.addString(writer, "")
-	}
-
-	if v, ok := header.GetChecked("To"); !ok {
-		fields.addString(writer, "")
-	} else {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	}
-
-	if v, ok := header.GetChecked("Cc"); !ok {
-		fields.addString(writer, "")
-	} else {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	}
-
-	if v, ok := header.GetChecked("Bcc"); !ok {
-		fields.addString(writer, "")
-	} else {
-		fields.addAddresses(writer, tryParseAddressList(v))
-	}
+	fields.
+		addAddresses(writer, from).
+		addAddresses(writer, sender).
+		addAddresses(writer, replyTo).
+		addAddresses(writer, tryParseAddressList(header.Get("To"))).
+		addAddresses(writer, tryParseAddressList(header.Get("Cc"))).
+		addAddresses(writer, tryParseAddressList(header.Get("Bcc")))
 
 	fields.addString(writer, header.Get("In-Reply-To"))
 
@@ -76,8 +56,8 @@ func envelope(header *rfc822.Header, c *paramList, writer parListWriter) error {
 	return nil
 }
 
-func tryParseAddressList(val string) []*mail.Address {
-	addr, err := rfc5322.ParseAddressList(val)
+func tryParseAddressList(val string) []*rfc5322.AddressGroup {
+	addr, err := rfc5322.ParseAddressGroups(strings.TrimSpace(val))
 	if err != nil {
 		logrus.WithError(err).Error("Failed to parse address")
 		return nil // RFC3501 empty address list should return NIL

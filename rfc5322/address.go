@@ -1,6 +1,7 @@
 package rfc5322
 
 import (
+	"mime"
 	"net/mail"
 	"strings"
 
@@ -9,11 +10,57 @@ import (
 
 // 3.4.  Address Specification
 
-func parseAddressList(p *Parser) ([]*mail.Address, error) {
+type parsedMailbox struct {
+	name    string
+	route   string
+	address string
+	comment string
+}
+
+type addressListItem struct {
+	name      string
+	isGroup   bool
+	mailboxes []*parsedMailbox
+}
+
+func toMailAddresses(items []*addressListItem) []*mail.Address {
+	var result []*mail.Address
+
+	for _, item := range items {
+		for _, m := range item.mailboxes {
+			result = append(result, &mail.Address{Name: m.name, Address: m.address})
+		}
+	}
+
+	return result
+}
+
+func toAddressGroups(items []*addressListItem) []*AddressGroup {
+	result := make([]*AddressGroup, 0, len(items))
+
+	for _, item := range items {
+		group := &AddressGroup{Name: item.name, IsGroup: item.isGroup}
+
+		for _, m := range item.mailboxes {
+			name := m.name
+			if name == "" {
+				name = m.comment
+			}
+
+			group.Addresses = append(group.Addresses, &Address{Name: name, Route: m.route, Address: m.address})
+		}
+
+		result = append(result, group)
+	}
+
+	return result
+}
+
+func parseAddressList(p *Parser) ([]*addressListItem, error) {
 	// address-list    =   (address *("," address)) / obs-addr-list
 	//  *([CFWS] ",") address *("," [address / CFWS])
 	// We extended this rule to allow ';' as separator
-	var result []*mail.Address
+	var result []*addressListItem
 
 	isSep := func(tokenType rfcparser.TokenType) bool {
 		return tokenType == rfcparser.TokenTypeComma || tokenType == rfcparser.TokenTypeSemicolon
@@ -42,7 +89,7 @@ func parseAddressList(p *Parser) ([]*mail.Address, error) {
 
 		groupConsumedSemiColon = gConsumedSemiColon
 
-		result = append(result, addr...)
+		result = append(result, addr)
 	}
 
 	// *("," [address / CFWS])
@@ -78,7 +125,7 @@ func parseAddressList(p *Parser) ([]*mail.Address, error) {
 
 		groupConsumedSemiColon = consumedSemiColon
 
-		result = append(result, addr...)
+		result = append(result, addr)
 	}
 
 	return result, nil
@@ -87,7 +134,7 @@ func parseAddressList(p *Parser) ([]*mail.Address, error) {
 // The boolean parameter represents whether a group consumed a ';' separator. This is necessary to disambiguate
 // an address list where we have the sequence ` g:<address>;<address>` since we also allow groups to have optional
 // `;` terminators.
-func parseAddress(p *Parser) ([]*mail.Address, bool, error) {
+func parseAddress(p *Parser) (*addressListItem, bool, error) {
 	//    address         =   mailbox / group
 	//    name-addr       =   [display-name] angle-addr
 	//    group           =   display-name ":" [group-list] ";" [CFWS]
@@ -98,23 +145,18 @@ func parseAddress(p *Parser) ([]*mail.Address, bool, error) {
 
 	// check addr-spec standalone
 	if p.parser.Check(rfcparser.TokenTypeLess) {
-		addr, err := parseAngleAddr(p.parser)
+		route, addr, err := parseAngleAddrWithRoute(p.parser)
 		if err != nil {
 			return nil, false, err
 		}
 
-		return []*mail.Address{{
-			Name:    "",
-			Address: addr,
-		}}, false, nil
+		return &addressListItem{mailboxes: []*parsedMailbox{{route: route, address: addr}}}, false, nil
 	}
 
 	parserState := p.SaveState()
 
 	if address, err := parseMailbox(p); err == nil {
-		return []*mail.Address{
-			address,
-		}, false, nil
+		return &addressListItem{mailboxes: []*parsedMailbox{address}}, false, nil
 	}
 
 	p.RestoreState(parserState)
@@ -127,7 +169,7 @@ func parseAddress(p *Parser) ([]*mail.Address, bool, error) {
 	return group, didConsumeSemicolon, nil
 }
 
-func parseGroup(p *Parser) ([]*mail.Address, bool, error) {
+func parseGroup(p *Parser) (*addressListItem, bool, error) {
 	// nolint:dupword
 	// group           =   display-name ":" [group-list] ";" [CFWS]
 	// group-list      =   mailbox-list / CFWS / obs-group-list
@@ -141,16 +183,16 @@ func parseGroup(p *Parser) ([]*mail.Address, bool, error) {
 	// Parse the display name first so its quotes are not mistaken for a group wrapper.
 	parserState := p.SaveState()
 	var hasQuotes bool
-	if _, err := parseDisplayName(p.parser); err != nil || !p.parser.Check(rfcparser.TokenTypeColon) {
+	name, err := parseDisplayName(p.parser)
+	if err != nil || !p.parser.Check(rfcparser.TokenTypeColon) {
 		p.RestoreState(parserState)
 
-		var err error
 		hasQuotes, err = p.parser.Matches(rfcparser.TokenTypeDQuote)
 		if err != nil {
 			return nil, false, err
 		}
 
-		if _, err := parseDisplayName(p.parser); err != nil {
+		if name, err = parseDisplayName(p.parser); err != nil {
 			return nil, false, err
 		}
 	}
@@ -161,7 +203,7 @@ func parseGroup(p *Parser) ([]*mail.Address, bool, error) {
 
 	var didConsumeSemicolon bool
 
-	var result []*mail.Address
+	result := &addressListItem{name: name, isGroup: true}
 
 	if ok, err := p.parser.Matches(rfcparser.TokenTypeSemicolon); err != nil {
 		return nil, false, err
@@ -193,7 +235,7 @@ func parseGroup(p *Parser) ([]*mail.Address, bool, error) {
 					p.RestoreState(parserState)
 				} else {
 					parsedFirstMailbox = true
-					result = append(result, mailbox)
+					result.mailboxes = append(result.mailboxes, mailbox)
 				}
 			}
 
@@ -222,7 +264,7 @@ func parseGroup(p *Parser) ([]*mail.Address, bool, error) {
 						return nil, false, err
 					}
 
-					result = append(result, mailbox)
+					result.mailboxes = append(result.mailboxes, mailbox)
 				}
 			} else {
 				// If we did not parse a mailbox then we must parse CWFS
@@ -255,7 +297,7 @@ func parseGroup(p *Parser) ([]*mail.Address, bool, error) {
 	return result, didConsumeSemicolon, nil
 }
 
-func parseMailbox(p *Parser) (*mail.Address, error) {
+func parseMailbox(p *Parser) (*parsedMailbox, error) {
 	//    mailbox         =   name-addr / addr-spec
 	parserState := p.SaveState()
 
@@ -265,17 +307,20 @@ func parseMailbox(p *Parser) (*mail.Address, error) {
 
 	p.RestoreState(parserState)
 
+	start := p.offset()
+
 	addr, err := parseAddrSpec(p.parser)
 	if err != nil {
 		return nil, err
 	}
 
-	return &mail.Address{
-		Address: addr,
+	return &parsedMailbox{
+		address: addr,
+		comment: lastComment(p.source.data[start:p.offset()]),
 	}, nil
 }
 
-func parseNameAddr(p *rfcparser.Parser) (*mail.Address, error) {
+func parseNameAddr(p *rfcparser.Parser) (*parsedMailbox, error) {
 	// name-addr       =   [display-name] angle-addr
 	if _, err := tryParseCFWS(p); err != nil {
 		return nil, err
@@ -283,12 +328,12 @@ func parseNameAddr(p *rfcparser.Parser) (*mail.Address, error) {
 
 	// Only has angle-addr component.
 	if p.Check(rfcparser.TokenTypeLess) {
-		address, err := parseAngleAddr(p)
+		route, address, err := parseAngleAddrWithRoute(p)
 		if err != nil {
 			return nil, err
 		}
 
-		return &mail.Address{Address: address}, nil
+		return &parsedMailbox{route: route, address: address}, nil
 	}
 
 	displayName, err := parseDisplayName(p)
@@ -296,15 +341,21 @@ func parseNameAddr(p *rfcparser.Parser) (*mail.Address, error) {
 		return nil, err
 	}
 
-	address, err := parseAngleAddr(p)
+	route, address, err := parseAngleAddrWithRoute(p)
 	if err != nil {
 		return nil, err
 	}
 
-	return &mail.Address{Address: address, Name: displayName}, nil
+	return &parsedMailbox{name: displayName, route: route, address: address}, nil
 }
 
 func parseAngleAddr(p *rfcparser.Parser) (string, error) {
+	_, addr, err := parseAngleAddrWithRoute(p)
+
+	return addr, err
+}
+
+func parseAngleAddrWithRoute(p *rfcparser.Parser) (string, string, error) {
 	// angle-addr      =   [CFWS] "<" addr-spec ">" [CFWS] /
 	//                        obs-angle-addr
 	//
@@ -317,77 +368,143 @@ func parseAngleAddr(p *rfcparser.Parser) (string, error) {
 	//
 	// This version has been extended so that add-rspec is optional
 	if _, err := tryParseCFWS(p); err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if err := p.Consume(rfcparser.TokenTypeLess, "expected < for angle-addr start"); err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if ok, err := p.Matches(rfcparser.TokenTypeGreater); err != nil {
-		return "", err
+		return "", "", err
 	} else if ok {
-		return "", nil
+		return "", "", nil
 	}
 
 	for {
 		if ok, err := tryParseCFWS(p); err != nil {
-			return "", err
+			return "", "", err
 		} else if !ok {
 			if ok, err := p.Matches(rfcparser.TokenTypeComma); err != nil {
-				return "", err
+				return "", "", err
 			} else if !ok {
 				break
 			}
 		}
 	}
 
+	var route []string
+
 	if ok, err := p.Matches(rfcparser.TokenTypeAt); err != nil {
-		return "", err
+		return "", "", err
 	} else if ok {
-		if _, err := parseDomain(p); err != nil {
-			return "", err
+		domain, err := parseDomain(p)
+		if err != nil {
+			return "", "", err
 		}
+
+		route = append(route, "@"+domain)
 
 		for {
 			if ok, err := p.Matches(rfcparser.TokenTypeComma); err != nil {
-				return "", err
+				return "", "", err
 			} else if !ok {
 				break
 			}
 
 			if _, err := tryParseCFWS(p); err != nil {
-				return "", err
+				return "", "", err
 			}
 
 			if ok, err := p.Matches(rfcparser.TokenTypeAt); err != nil {
-				return "", err
+				return "", "", err
 			} else if ok {
-				if _, err := parseDomain(p); err != nil {
-					return "", err
+				domain, err := parseDomain(p)
+				if err != nil {
+					return "", "", err
 				}
+
+				route = append(route, "@"+domain)
 			}
 		}
 
 		if err := p.Consume(rfcparser.TokenTypeColon, "expected ':' for obs-route end"); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 
 	addr, err := parseAddrSpec(p)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if err := p.Consume(rfcparser.TokenTypeGreater, "expected > for angle-addr end"); err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if _, err := tryParseCFWS(p); err != nil {
-		return "", err
+		return "", "", err
 	}
 
-	return addr, nil
+	return strings.Join(route, ","), addr, nil
+}
+
+// lastComment returns the text of the last comment in b, outside quoted strings.
+func lastComment(b []byte) string {
+	var comment, current []byte
+
+	var depth int
+
+	var quoted bool
+
+	for i := 0; i < len(b); i++ {
+		c := b[i]
+
+		switch {
+		case c == '\\' && (quoted || depth > 0) && i+1 < len(b):
+			i++
+
+			if depth > 0 {
+				current = append(current, b[i])
+			}
+
+		case quoted:
+			quoted = c != '"'
+
+		case depth == 0 && c == '"':
+			quoted = true
+
+		case c == '(':
+			if depth == 0 {
+				current = current[:0]
+			} else {
+				current = append(current, c)
+			}
+
+			depth++
+
+		case c == ')' && depth > 0:
+			depth--
+
+			if depth == 0 {
+				comment = append(comment[:0], current...)
+			} else {
+				current = append(current, c)
+			}
+
+		case depth > 0:
+			current = append(current, c)
+		}
+	}
+
+	text := strings.Join(strings.Fields(string(comment)), " ")
+
+	decoder := mime.WordDecoder{CharsetReader: CharsetReader}
+	if decoded, err := decoder.DecodeHeader(text); err == nil {
+		return decoded
+	}
+
+	return text
 }
 
 func parseDisplayName(p *rfcparser.Parser) (string, error) {

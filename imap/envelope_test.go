@@ -132,3 +132,48 @@ func TestEnvelopeStringsInvalidInQuotedForm(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvelopeAddressForms(t *testing.T) {
+	t.Parallel()
+
+	const date = "Date: Thu, 15 Feb 2007 01:02:03 +0200\r\n"
+
+	for name, tc := range map[string]struct {
+		msg      string
+		envelope string
+	}{
+		"groups": {
+			msg: date + "From: user@domain (Real Name)\r\nTo: group: g1@d1.org, g2@d2.org;, group2: g3@d3.org;\r\nCc: group:;, group2: (foo) ;\r\n\r\nbody",
+			envelope: `("Thu, 15 Feb 2007 01:02:03 +0200" NIL (("Real Name" NIL "user" "domain")) (("Real Name" NIL "user" "domain")) (("Real Name" NIL "user" "domain")) ` +
+				`((NIL NIL "group" NIL)(NIL NIL "g1" "d1.org")(NIL NIL "g2" "d2.org")(NIL NIL NIL NIL)(NIL NIL "group2" NIL)(NIL NIL "g3" "d3.org")(NIL NIL NIL NIL)) ` +
+				`((NIL NIL "group" NIL)(NIL NIL NIL NIL)(NIL NIL "group2" NIL)(NIL NIL NIL NIL)) NIL NIL NIL)`,
+		},
+		"mailboxes around a group": {
+			msg:      "From: a@x.org\r\nTo: b@x.org, Team: c@x.org;, D <d@x.org>\r\n\r\nbody",
+			envelope: `(NIL NIL ((NIL NIL "a" "x.org")) ((NIL NIL "a" "x.org")) ((NIL NIL "a" "x.org")) ((NIL NIL "b" "x.org")(NIL NIL "Team" NIL)(NIL NIL "c" "x.org")(NIL NIL NIL NIL)("D" NIL "d" "x.org")) NIL NIL NIL NIL)`,
+		},
+		"empty Sender and Reply-To": {
+			msg:      date + "From: user@domain (Real Name)\r\nSender: \r\nReply-To: \r\n\r\nbody",
+			envelope: `("Thu, 15 Feb 2007 01:02:03 +0200" NIL (("Real Name" NIL "user" "domain")) (("Real Name" NIL "user" "domain")) (("Real Name" NIL "user" "domain")) NIL NIL NIL NIL NIL)`,
+		},
+		"source route": {
+			msg:      date + "From: <@route:user@domain>\r\n\r\nbody",
+			envelope: `("Thu, 15 Feb 2007 01:02:03 +0200" NIL ((NIL "@route" "user" "domain")) ((NIL "@route" "user" "domain")) ((NIL "@route" "user" "domain")) NIL NIL NIL NIL NIL)`,
+		},
+		"display name wins over comment": {
+			msg:      "From: Name <user@domain> (comment)\r\nSender: other@domain\r\n\r\nbody",
+			envelope: `(NIL NIL (("Name" NIL "user" "domain")) ((NIL NIL "other" "domain")) (("Name" NIL "user" "domain")) NIL NIL NIL NIL NIL)`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			header, err := rfc822.Parse([]byte(tc.msg)).ParseHeader()
+			require.NoError(t, err)
+
+			envelope, err := imap.Envelope(header)
+			require.NoError(t, err)
+			assert.Equal(t, tc.envelope, envelope)
+		})
+	}
+}

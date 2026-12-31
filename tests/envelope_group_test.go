@@ -19,6 +19,7 @@ func TestEnvelopeQuotedGroupDisplayName(t *testing.T) {
 		envelope := string(c.read())
 		c.OK(`A002`)
 
-		require.Contains(t, envelope, `((NIL NIL "alice" "example.com")("Bob" NIL "bob" "example.com"))`)
+		require.Contains(t, envelope, `((NIL NIL "undisclosed-recipients (utajeni adresati)" NIL)(NIL NIL NIL NIL)) `+
+			`((NIL NIL "Team: \"One\"" NIL)(NIL NIL "alice" "example.com")("Bob" NIL "bob" "example.com")(NIL NIL NIL NIL))`)
 	})
 }
