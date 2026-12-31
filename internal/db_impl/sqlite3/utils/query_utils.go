@@ -201,6 +201,11 @@ func mapSQLRowsFn[T any](rows *sql.Rows, m func(RowScanner) (T, error)) ([]T, er
 		result = append(result, val)
 	}
 
+	// A read that fails half-way ends the loop like the last row does: without this, the short result looks complete.
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return result, nil
 }
 
@@ -213,7 +218,7 @@ func mapSQLRowsForEach(rows *sql.Rows, m func(RowScanner) error) error {
 		}
 	}
 
-	return nil
+	return rows.Err()
 }
 
 func mapSQLRowFn[T any](row *sql.Row, m func(scanner RowScanner) (T, error)) (T, error) {
