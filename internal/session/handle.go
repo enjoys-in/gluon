@@ -90,7 +90,8 @@ func (s *Session) handleCommand(
 		*command.SetMetadata,
 		*command.GetMetadata,
 		*command.Enable,
-		*command.Namespace:
+		*command.Namespace,
+		*command.Notify:
 		return s.handleAuthenticatedCommand(ctx, tag, cmd, ch)
 	case
 		*command.Check,
@@ -279,6 +280,10 @@ func (s *Session) handleAuthenticatedCommand(
 	case *command.Namespace:
 		// RFC 2342 NAMESPACE Command
 		return s.handleNamespace(ctx, tag, cmd, ch)
+
+	case *command.Notify:
+		// RFC 5465 NOTIFY Command
+		return s.handleNotify(ctx, tag, cmd, ch)
 
 	default:
 		return fmt.Errorf("bad command")

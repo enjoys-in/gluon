@@ -47,6 +47,7 @@ type serverBuilder struct {
 	namespaces               imap.Namespaces
 	aclEnforcement           bool
 	messageLimit             int
+	notifyLimit              int
 	loginRequiresTLS         bool
 	gmailExtension           bool
 	gluonIDHeader            bool
@@ -157,6 +158,7 @@ func (builder *serverBuilder) build() (*Server, error) {
 		namespaces:               builder.namespaces,
 		aclEnforcement:           builder.aclEnforcement,
 		messageLimit:             builder.messageLimit,
+		notifyLimit:              builder.notifyLimit,
 		loginRequiresTLS:         builder.loginRequiresTLS,
 		gmailExtension:           builder.gmailExtension,
 		uidValidityGenerator:     builder.uidValidityGenerator,

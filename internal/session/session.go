@@ -115,6 +115,9 @@ type Session struct {
 	// messageLimit is the most messages one command processes (RFC 9738). Zero means no limit.
 	messageLimit int
 
+	// notifyLimit is the most changes kept for NOTIFY between two deliveries (RFC 5465). Zero is the default.
+	notifyLimit int
+
 	// loginRequiresTLS refuses LOGIN and AUTHENTICATE until the connection is encrypted (RFC 3501 6.2.3, RFC 8314).
 	loginRequiresTLS bool
 
@@ -155,7 +158,7 @@ func New(
 	inputCollector := command.NewInputCollector(bufio.NewReader(conn))
 	scanner := rfcparser.NewScannerWithReader(inputCollector)
 
-	caps := []imap.Capability{imap.IMAP4rev1, imap.UNSELECT, imap.UIDPLUS, imap.MOVE, imap.ID, imap.QUOTA, imap.SORT, imap.ThreadReferences, imap.ThreadOrderedSubject, imap.NAMESPACE, imap.CHILDREN, imap.SpecialUse, imap.ListExtended, imap.ListStatus, imap.ESEARCH, imap.LiteralPlus, imap.UNAUTHENTICATE, imap.StatusSize, imap.WITHIN, imap.ESORT, imap.SortDisplay, imap.SEARCHRES, imap.CreateSpecialUse, imap.MULTIAPPEND, imap.UIDBatches, imap.PREVIEW, imap.OBJECTID, imap.QUOTASET, imap.ACL, imap.ACLNewRights, imap.METADATA, imap.BINARY, imap.ENABLE, imap.UTF8Accept, imap.UIDOnly}
+	caps := []imap.Capability{imap.IMAP4rev1, imap.UNSELECT, imap.UIDPLUS, imap.MOVE, imap.ID, imap.QUOTA, imap.SORT, imap.ThreadReferences, imap.ThreadOrderedSubject, imap.NAMESPACE, imap.CHILDREN, imap.SpecialUse, imap.ListExtended, imap.ListStatus, imap.ESEARCH, imap.LiteralPlus, imap.UNAUTHENTICATE, imap.StatusSize, imap.WITHIN, imap.ESORT, imap.SortDisplay, imap.SEARCHRES, imap.CreateSpecialUse, imap.MULTIAPPEND, imap.UIDBatches, imap.PREVIEW, imap.OBJECTID, imap.QUOTASET, imap.ACL, imap.ACLNewRights, imap.METADATA, imap.BINARY, imap.ENABLE, imap.UTF8Accept, imap.UIDOnly, imap.NOTIFY}
 
 	if !featureFlagProvider.GetFlagValue(unleash.CapabilityKillSwitchMap[string(imap.IDLE)]) {
 		caps = append(caps, imap.IDLE)
@@ -253,6 +256,10 @@ func (s *Session) serve(ctx context.Context) error {
 				s.log.WithError(err).Error("Failed to apply state update")
 			}
 
+			if err := s.notifyFlush(ctx, false, func(res response.Response) error { return res.Send(s) }); err != nil {
+				return err
+			}
+
 			continue
 
 		case res, ok := <-cmdCh:
@@ -322,6 +329,10 @@ func (s *Session) serve(ctx context.Context) error {
 						return fmt.Errorf("failed to send response to client: %w", err)
 					}
 				}
+			}
+
+			if err := s.notifyCommandDone(ctx, res.command.Payload); err != nil {
+				return err
 			}
 
 		case <-s.state.Done():

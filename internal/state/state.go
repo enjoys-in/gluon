@@ -61,6 +61,14 @@ type State struct {
 	// aclEnforcement hides mailboxes the user may not list (RFC 4314).
 	aclEnforcement atomic.Bool
 
+	// notify holds what the client asked for with NOTIFY (RFC 5465), nil if it did not. notifyOn mirrors it for other
+	// goroutines.
+	notify   *notifyState
+	notifyOn atomic.Bool
+
+	// holdFetch keeps the flag changes of the selected mailbox back while NOTIFY flushes it without FlagChange.
+	holdFetch bool
+
 	imapLimits limits.IMAP
 
 	panicHandler async.PanicHandler
@@ -349,6 +357,7 @@ func (state *State) CreateSpecialUse(ctx context.Context, name string, attribute
 			}
 
 			allUpdates = append(allUpdates, updates...)
+			allUpdates = append(allUpdates, NewNotifyMailboxCreatedStateUpdate(mboxName))
 		}
 
 		return allUpdates, nil
@@ -444,10 +453,17 @@ func (state *State) Rename(ctx context.Context, oldName, newName string) error {
 			if err := tx.CreateMailboxIfNotExists(ctx, res, state.delimiter, uidValidity); err != nil {
 				return nil, err
 			}
+
+			allUpdates = append(allUpdates, NewNotifyMailboxCreatedStateUpdate(m))
 		}
 
 		if oldName == imap.Inbox {
-			return state.renameInbox(ctx, tx, mbox, newName)
+			updates, err := state.renameInbox(ctx, tx, mbox, newName)
+			if err != nil {
+				return nil, err
+			}
+
+			return append(updates, NewNotifyMailboxCreatedStateUpdate(newName)), nil
 		}
 
 		updates, err := state.actionUpdateMailbox(ctx, tx, mbox.RemoteID, newName)
@@ -456,6 +472,7 @@ func (state *State) Rename(ctx context.Context, oldName, newName string) error {
 		}
 
 		allUpdates = append(allUpdates, updates...)
+		allUpdates = append(allUpdates, NewNotifyMailboxRenamedStateUpdate(oldName, newName))
 
 		// Locally update all inferiors so we don't wait for update
 		mailboxes, err := tx.GetAllMailboxesWithAttr(ctx)
@@ -508,7 +525,7 @@ func (state *State) Subscribe(ctx context.Context, name string) error {
 			return nil, err
 		}
 
-		return updates, tx.SetMailboxSubscribed(ctx, mbox.ID, true)
+		return append(updates, NewNotifyMailboxSubscriptionStateUpdate(mbox.Name)), tx.SetMailboxSubscribed(ctx, mbox.ID, true)
 	})
 }
 
@@ -535,7 +552,7 @@ func (state *State) Unsubscribe(ctx context.Context, name string) error {
 			return nil, err
 		}
 
-		return updates, tx.SetMailboxSubscribed(ctx, mbox.ID, false)
+		return append(updates, NewNotifyMailboxSubscriptionStateUpdate(mbox.Name)), tx.SetMailboxSubscribed(ctx, mbox.ID, false)
 	})
 }
 
@@ -752,6 +769,10 @@ func (state *State) QueueUpdates(updates ...Update) bool {
 
 func (state *State) ApplyUpdate(ctx context.Context, update Update) error {
 	state.log.WithField("Update", update).Debugf("Applying state update on state %v", state.StateID)
+
+	if state.notify != nil {
+		state.notifyObserve(update)
+	}
 
 	if !update.Filter(state) {
 		return nil
@@ -980,6 +1001,10 @@ func (state *State) PushResponder(ctx context.Context, tx db.Transaction, respon
 		return state.queueResponder(responder...)
 	}
 
+	if state.notify != nil {
+		responder = state.notifyIdleResponders(responder)
+	}
+
 	for _, responder := range responder {
 		state.log.WithField("state", state.StateID).WithField("Origin", "Push").Debugf("Applying responder: %v", responder.String())
 
@@ -1024,7 +1049,7 @@ func (state *State) popResponders(permitExpunge bool) []Responder {
 		return nil
 	}
 
-	if permitExpunge {
+	if permitExpunge && !state.holdFetch {
 		pop := state.res
 		state.res = nil
 
@@ -1038,7 +1063,7 @@ func (state *State) popResponders(permitExpunge bool) []Responder {
 	// holdBackFrom is the lowest mod-sequence of a held back expunge, 0 if responders are not held back because of it.
 	var holdBackFrom imap.ModSeq
 
-	if state.CondStoreEnabled() {
+	if !permitExpunge && state.CondStoreEnabled() {
 		for _, res := range state.res {
 			if exp, ok := res.(*expunge); ok && exp.modSeq != 0 && (holdBackFrom == 0 || exp.modSeq < holdBackFrom) {
 				holdBackFrom = exp.modSeq
@@ -1047,12 +1072,14 @@ func (state *State) popResponders(permitExpunge bool) []Responder {
 	}
 
 	for _, res := range state.res {
-		if _, ok := res.(*expunge); ok {
+		if _, ok := res.(*expunge); ok && !permitExpunge {
 			rem = append(rem, res)
 			skipIDs.Add(res.getMessageID())
 		} else if _, ok := res.(*targetedExists); ok && skipIDs.Contains(res.getMessageID()) {
 			rem = append(rem, res)
 			skipIDs.Remove(res.getMessageID())
+		} else if _, ok := res.(*fetch); ok && state.holdFetch {
+			rem = append(rem, res)
 		} else if holdBackFrom != 0 && responderModSeq(res) >= holdBackFrom {
 			rem = append(rem, res)
 		} else {
@@ -1113,6 +1140,10 @@ func (state *State) close() error {
 	state.snap = nil
 
 	state.res = nil
+
+	if state.notify != nil {
+		state.notify.newMessages = nil
+	}
 
 	return nil
 }

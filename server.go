@@ -111,6 +111,9 @@ type Server struct {
 	// messageLimit is the most messages one IMAP command processes (RFC 9738). Zero means no limit.
 	messageLimit int
 
+	// notifyLimit is the most changes a NOTIFY session keeps between two deliveries (RFC 5465). Zero is the default.
+	notifyLimit int
+
 	// loginRequiresTLS refuses LOGIN and AUTHENTICATE on connections that are not encrypted yet.
 	loginRequiresTLS bool
 
@@ -435,6 +438,10 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 
 	if s.messageLimit > 0 {
 		s.sessions[nextID].SetMessageLimit(s.messageLimit)
+	}
+
+	if s.notifyLimit > 0 {
+		s.sessions[nextID].SetNotifyLimit(s.notifyLimit)
 	}
 
 	if s.loginRequiresTLS {

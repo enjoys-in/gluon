@@ -82,7 +82,11 @@ func (state *State) SetMetadata(ctx context.Context, name string, entries []imap
 		return err
 	}
 
-	return state.user.GetRemote().SetMetadata(ctx, mboxID, entries)
+	if err := state.user.GetRemote().SetMetadata(ctx, mboxID, entries); err != nil {
+		return err
+	}
+
+	return state.notifyMetadataChanged(ctx, name, entries)
 }
 
 // getMetadataMailboxID returns the connector's ID of the mailbox. The empty name stands for the server itself, which

@@ -48,6 +48,17 @@ func (s *Session) handleIdle(ctx context.Context, tag string, _ *command.Idle, c
 			}
 		}
 
+		notify := func() error {
+			return s.notifyFlush(ctx, true, func(res response.Response) error {
+				resCh <- res
+				return nil
+			})
+		}
+
+		if err := notify(); err != nil {
+			return err
+		}
+
 		var cmd commandResult
 
 		for {
@@ -68,6 +79,10 @@ func (s *Session) handleIdle(ctx context.Context, tag string, _ *command.Idle, c
 			case stateUpdate := <-s.state.GetStateUpdatesCh():
 				if err := s.state.ApplyUpdate(ctx, stateUpdate); err != nil {
 					s.log.WithError(err).Error("Failed to apply state update during idle")
+				}
+
+				if err := notify(); err != nil {
+					return err
 				}
 				continue
 

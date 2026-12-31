@@ -89,6 +89,7 @@ type serverOptions struct {
 	namespaces              *imap.Namespaces
 	aclEnforcement          bool
 	messageLimit            int
+	notifyLimit             int
 	loginRequiresTLS        bool
 	gmailExtension          bool
 	gluonIDHeader           bool
@@ -389,6 +390,10 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 
 	if options.messageLimit > 0 {
 		gluonOptions = append(gluonOptions, gluon.WithMessageLimit(options.messageLimit))
+	}
+
+	if options.notifyLimit > 0 {
+		gluonOptions = append(gluonOptions, gluon.WithNotifyLimit(options.notifyLimit))
 	}
 
 	if options.loginRequiresTLS {

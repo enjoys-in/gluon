@@ -115,6 +115,10 @@ func (u *targetedExists) handle(ctx context.Context, snap *snapshot, stateID Sta
 		if err := snap.appendMessageFromOtherState(u.resp.messageID, u.resp.messageUID, flags, u.resp.modSeq); err != nil {
 			return nil, nil, err
 		}
+
+		if snap.state != nil {
+			snap.state.notifyNewMessage(u.resp.messageID.InternalID)
+		}
 	}
 
 	res := []response.Response{response.Exists().WithCount(imap.SeqID(uint32(snap.messages.len())))}
@@ -409,7 +413,8 @@ func (u *fetch) handle(_ context.Context, snap *snapshot, _ StateID) ([]response
 
 	// When handling any UID command, we should always include the message's UID. Once CONDSTORE is enabled, clients
 	// expect it in every FETCH response.
-	if u.asUID || condStore {
+	// NOTIFY's FlagChange asks for the UID in each FETCH response (RFC 5465 section 5.1).
+	if u.asUID || condStore || snap.state.NotifyActive() {
 		items = append(items, response.ItemUID(uid))
 	}
 

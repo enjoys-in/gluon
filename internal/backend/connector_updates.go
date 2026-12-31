@@ -124,7 +124,7 @@ func (user *user) applyMailboxCreated(ctx context.Context, update *imap.MailboxC
 			return err
 		}
 
-		if _, err := tx.CreateMailbox(
+		mbox, err := tx.CreateMailbox(
 			ctx,
 			update.Mailbox.ID,
 			strings.Join(update.Mailbox.Name, user.delimiter),
@@ -132,10 +132,13 @@ func (user *user) applyMailboxCreated(ctx context.Context, update *imap.MailboxC
 			update.Mailbox.PermanentFlags,
 			update.Mailbox.Attributes,
 			uidValidity,
-		); err != nil {
+		)
+		if err != nil {
 			log.WithError(err).Error("Failed to create mailbox")
 			return err
 		}
+
+		user.queueStateUpdateAfterCommit(tx, state.NoStateID, state.NewNotifyMailboxCreatedStateUpdate(mbox.Name))
 
 		log.Info("Mailbox created")
 		return nil
@@ -243,7 +246,11 @@ func (user *user) applyMailboxUpdated(ctx context.Context, update *imap.MailboxU
 			return nil
 		}
 
-		return tx.RenameMailboxWithRemoteID(ctx, update.MailboxID, strings.Join(update.MailboxName, user.delimiter))
+		newName := strings.Join(update.MailboxName, user.delimiter)
+
+		user.queueStateUpdateAfterCommit(tx, state.NoStateID, state.NewNotifyMailboxRenamedStateUpdate(currentName, newName))
+
+		return tx.RenameMailboxWithRemoteID(ctx, update.MailboxID, newName)
 	})
 }
 

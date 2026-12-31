@@ -271,9 +271,18 @@ func (user *user) pruneExpungedMessages(ctx context.Context) error {
 
 // queueStateUpdateExcept queues the updates on all states except the one with the given ID.
 func (user *user) queueStateUpdateExcept(except state.StateID, updates ...state.Update) {
+	withoutNotify := state.WithoutNotifyUpdates(updates)
+
 	if err := user.forState(func(st *state.State) error {
 		if st.StateID == except {
 			return nil
+		}
+
+		updates := updates
+		if !st.WantsNotifyUpdates() {
+			if updates = withoutNotify; len(updates) == 0 {
+				return nil
+			}
 		}
 
 		if !st.QueueUpdates(updates...) {

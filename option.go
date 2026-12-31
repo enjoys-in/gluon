@@ -331,6 +331,21 @@ func WithMessageLimit(limit int) Option {
 	return &withMessageLimit{limit: limit}
 }
 
+type withNotifyLimit struct {
+	limit int
+}
+
+func (opt withNotifyLimit) config(builder *serverBuilder) {
+	builder.notifyLimit = opt.limit
+}
+
+// WithNotifyLimit sets how many changes a session that uses NOTIFY (RFC 5465) keeps before it delivers them: changed
+// mailboxes, mailbox and metadata events, and new messages whose attributes MessageNew asks for. Past the limit the
+// session answers * OK [NOTIFICATIONOVERFLOW] and turns NOTIFY off. The default is 10000.
+func WithNotifyLimit(limit int) Option {
+	return &withNotifyLimit{limit: limit}
+}
+
 type withLoginRequiresTLS struct{}
 
 func (withLoginRequiresTLS) config(builder *serverBuilder) {
