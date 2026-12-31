@@ -118,6 +118,9 @@ type Session struct {
 	// notifyLimit is the most changes kept for NOTIFY between two deliveries (RFC 5465). Zero is the default.
 	notifyLimit int
 
+	// copyFromReadOnly lets COPY copy messages out of a mailbox selected read-only.
+	copyFromReadOnly bool
+
 	// loginRequiresTLS refuses LOGIN and AUTHENTICATE until the connection is encrypted (RFC 3501 6.2.3, RFC 8314).
 	loginRequiresTLS bool
 

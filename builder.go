@@ -50,6 +50,7 @@ type serverBuilder struct {
 	notifyLimit              int
 	loginRequiresTLS         bool
 	gmailExtension           bool
+	copyFromReadOnly         bool
 	gluonIDHeader            bool
 	uidValidityGenerator     imap.UIDValidityGenerator
 	panicHandler             async.PanicHandler
@@ -161,6 +162,7 @@ func (builder *serverBuilder) build() (*Server, error) {
 		notifyLimit:              builder.notifyLimit,
 		loginRequiresTLS:         builder.loginRequiresTLS,
 		gmailExtension:           builder.gmailExtension,
+		copyFromReadOnly:         builder.copyFromReadOnly,
 		uidValidityGenerator:     builder.uidValidityGenerator,
 		panicHandler:             builder.panicHandler,
 		observabilitySender:      builder.observabilitySender,

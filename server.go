@@ -120,6 +120,9 @@ type Server struct {
 	// gmailExtension offers the Gmail X-GM-EXT-1 extension (X-GM-LABELS, X-GM-MSGID, X-GM-THRID).
 	gmailExtension bool
 
+	// copyFromReadOnly lets COPY copy messages out of a mailbox selected read-only.
+	copyFromReadOnly bool
+
 	uidValidityGenerator imap.UIDValidityGenerator
 
 	panicHandler async.PanicHandler
@@ -452,6 +455,9 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 		s.sessions[nextID].EnableGmailExtension()
 	}
 
+	if s.copyFromReadOnly {
+		s.sessions[nextID].EnableCopyFromReadOnly()
+	}
 	s.publish(events.SessionAdded{
 		SessionID:  nextID,
 		LocalAddr:  conn.LocalAddr(),

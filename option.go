@@ -470,3 +470,16 @@ func WithConnectionLimiter(limits, fallbackLimits connectionlimiter.Limits) Opti
 		limiter: connectionlimiter.NewConnectionLimiter(limits, fallbackLimits),
 	}
 }
+
+type withCopyFromReadOnly struct{}
+
+func (withCopyFromReadOnly) config(builder *serverBuilder) {
+	builder.copyFromReadOnly = true
+}
+
+// WithCopyFromReadOnly lets COPY and UID COPY copy messages out of a mailbox opened with EXAMINE or selected read-only,
+// as RFC 3501 allows. MOVE and STORE are still refused there. Leave it off if the connector moves a message when it is
+// added to another mailbox (exclusive folders), since the copy would then take it out of the read-only mailbox.
+func WithCopyFromReadOnly() Option {
+	return &withCopyFromReadOnly{}
+}

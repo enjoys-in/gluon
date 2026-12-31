@@ -24,8 +24,8 @@ func (s *Session) handleCopy(ctx context.Context, tag string, cmd *command.Copy,
 	}
 
 	// Due to how copies are handled, when the mailbox is read only we can't perform a copy as the message
-	// will get moved.
-	if mailbox.ReadOnly() {
+	// will get moved, unless the server was told the connector copies.
+	if mailbox.ReadOnly() && !s.copyFromReadOnly {
 		return nil, ErrReadOnly
 	}
 

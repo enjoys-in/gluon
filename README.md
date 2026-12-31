@@ -62,6 +62,7 @@ Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `CONTEXT=SEARCH`/`CONTEXT=SOR
 | `WithGmailExtension()` | Gmail labels and message/thread IDs, see above. `X-GM-MSGID` is a 64-bit FNV-1a hash of the remote message ID (`imap.GmailMessageID`), the same in every mailbox. |
 | `WithNotifyLimit(n)` | How many changes a NOTIFY session keeps before it delivers them (default 10000). Past it the session gets `* OK [NOTIFICATIONOVERFLOW]` and NOTIFY is off, as after `NOTIFY NONE`. |
 | `WithGluonIDHeader()` | Stores each message with an `X-Pm-Gluon-Id` header holding its internal ID, as upstream does. Clients see the header, and a message a client downloads and appends again (a copy by re-upload) is recognised instead of created twice. Off by default. |
+| `WithCopyFromReadOnly()` | COPY and UID COPY work in a mailbox opened with EXAMINE or selected read-only, as RFC 3501 allows; MOVE and STORE are still refused. Leave it off if your connector moves a message when it is added to another mailbox. |
 | `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
 
 ## The connector

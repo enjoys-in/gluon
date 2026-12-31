@@ -92,6 +92,7 @@ type serverOptions struct {
 	notifyLimit             int
 	loginRequiresTLS        bool
 	gmailExtension          bool
+	copyFromReadOnly        bool
 	gluonIDHeader           bool
 	featureFlagProvider     unleash.FeatureFlagValueProvider
 }
@@ -404,6 +405,9 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 		gluonOptions = append(gluonOptions, gluon.WithGmailExtension())
 	}
 
+	if options.copyFromReadOnly {
+		gluonOptions = append(gluonOptions, gluon.WithCopyFromReadOnly())
+	}
 	if options.gluonIDHeader {
 		gluonOptions = append(gluonOptions, gluon.WithGluonIDHeader())
 	}
