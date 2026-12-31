@@ -91,6 +91,9 @@ func (s *Session) statusItems(
 		case command.StatusAttributeDeleted:
 			items = append(items, response.ItemDeleted(status.Deleted))
 
+		case command.StatusAttributeDeletedStorage:
+			items = append(items, response.ItemDeletedStorage(status.DeletedStorage))
+
 		case command.StatusAttributeSize:
 			items = append(items, response.ItemSize(status.Size))
 

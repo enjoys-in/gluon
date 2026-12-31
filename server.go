@@ -129,6 +129,9 @@ type Server struct {
 	// compress offers COMPRESS=DEFLATE (RFC 4978).
 	compress bool
 
+	// quotaResources are the quota resources advertised as QUOTA=RES-<name> (RFC 9208).
+	quotaResources []string
+
 	uidValidityGenerator imap.UIDValidityGenerator
 
 	panicHandler async.PanicHandler
@@ -472,6 +475,8 @@ func (s *Server) addSession(ctx context.Context, conn net.Conn) (*session.Sessio
 	if s.compress {
 		s.sessions[nextID].EnableCompress()
 	}
+
+	s.sessions[nextID].SetQuotaResources(s.quotaResources)
 
 	s.publish(events.SessionAdded{
 		SessionID:  nextID,

@@ -45,6 +45,8 @@ type MailboxReadOps interface {
 
 	GetMailboxDeletedCount(ctx context.Context, mboxID imap.InternalMailboxID) (int, error)
 
+	GetMailboxDeletedSize(ctx context.Context, mboxID imap.InternalMailboxID) (int, error)
+
 	GetMailboxSize(ctx context.Context, mboxID imap.InternalMailboxID) (int, error)
 
 	GetMailboxMessageCountWithRemoteID(ctx context.Context, mboxID imap.MailboxID) (int, error)

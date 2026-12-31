@@ -19,6 +19,7 @@ const (
 	StatusAttributeMailboxID
 	StatusAttributeHighestModSeq
 	StatusAttributeDeleted
+	StatusAttributeDeletedStorage
 )
 
 func (s StatusAttribute) String() string {
@@ -41,6 +42,8 @@ func (s StatusAttribute) String() string {
 		return "HIGHESTMODSEQ"
 	case StatusAttributeDeleted:
 		return "DELETED"
+	case StatusAttributeDeletedStorage:
+		return "DELETED-STORAGE"
 	default:
 		return "UNKNOWN"
 	}
@@ -133,8 +136,10 @@ func parseStatusAttributes(p *rfcparser.Parser) ([]StatusAttribute, error) {
 
 func parseStatusAttribute(p *rfcparser.Parser) (StatusAttribute, error) {
 	//status-att      = "MESSAGES" / "RECENT" / "UIDNEXT" / "UIDVALIDITY" /
-	//                   "UNSEEN" / "DELETED" / "SIZE" / "MAILBOXID" / "HIGHESTMODSEQ"
-	attribute, err := p.CollectBytesWhileMatches(rfcparser.TokenTypeChar)
+	//                   "UNSEEN" / "DELETED" / "DELETED-STORAGE" / "SIZE" / "MAILBOXID" / "HIGHESTMODSEQ"
+	attribute, err := p.CollectBytesWhileMatchesWith(func(tt rfcparser.TokenType) bool {
+		return tt == rfcparser.TokenTypeChar || tt == rfcparser.TokenTypeMinus
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -159,6 +164,8 @@ func parseStatusAttribute(p *rfcparser.Parser) (StatusAttribute, error) {
 		return StatusAttributeHighestModSeq, nil
 	case "deleted":
 		return StatusAttributeDeleted, nil
+	case "deleted-storage":
+		return StatusAttributeDeletedStorage, nil
 	default:
 		return 0, p.MakeErrorAtOffset(fmt.Sprintf("unknown status attribute '%v'", attributeStr), attributeStr.Offset)
 	}

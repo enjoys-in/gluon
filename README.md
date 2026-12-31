@@ -26,7 +26,7 @@ Always advertised (after login unless noted):
 | Search and sort | `ESEARCH` `SEARCHRES` `WITHIN` `SORT` `ESORT` `SORT=DISPLAY` `THREAD=REFERENCES` `THREAD=ORDEREDSUBJECT` |
 | Messages | `MULTIAPPEND` `BINARY` `PREVIEW` `UTF8=ACCEPT` `UIDONLY` `UIDBATCHES` |
 | Sync | `CONDSTORE` `QRESYNC` (RFC 7162), `NOTIFY` (RFC 5465) |
-| Quota | `QUOTA` `QUOTASET` |
+| Quota | `QUOTA` `QUOTASET` `QUOTA=RES-STORAGE` (the resources are set with `WithQuotaResources`) |
 | Rights and metadata | `ACL` `RIGHTS=texk` `METADATA` |
 
 Advertised only with a server option:
@@ -52,7 +52,7 @@ for changes made through SETMETADATA. `AnnotationChange` is refused with `NO [BA
 ESEARCH (`RETURN (ALL)` when no RETURN is given); SELECT and EXAMINE add a LIST response for the mailbox and
 `OK [CLOSED]` when they replace a selected one; unsolicited FETCH responses carry the UID; mailbox names are UTF-8
 in both directions (as with `UTF8=ACCEPT`) and a new name has to be in NFC; and a failed command gets the
-RFC 5530 code (`ALREADYEXISTS`, `NONEXISTENT`, `CANNOT`) where one fits. `STATUS DELETED` works in every session.
+RFC 5530 code (`ALREADYEXISTS`, `NONEXISTENT`, `CANNOT`) where one fits. `STATUS DELETED` and `STATUS DELETED-STORAGE` (RFC 9208, in units of 1024 octets) work in every session.
 The keys and items IMAP4rev2 dropped (`SEARCH RECENT/NEW/OLD`, `STATUS RECENT`, `RFC822*`, `LSUB`, `CHECK`) are
 still accepted.
 
@@ -76,6 +76,7 @@ Not supported: `CATENATE`, `URLAUTH`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-MET
 | `WithCopyFromReadOnly()` | COPY and UID COPY work in a mailbox opened with EXAMINE or selected read-only, as RFC 3501 allows; MOVE and STORE are still refused. Leave it off if your connector moves a message when it is added to another mailbox. |
 | `WithXList()` | Gmail XLIST, see above. |
 | `WithCompress()` | COMPRESS=DEFLATE, see above. |
+| `WithQuotaResources(names...)` | The quota resources advertised as `QUOTA=RES-<name>` (RFC 9208): give the resource names your connector's `GetQuota` reports. Default: `STORAGE`. |
 | `WithDatabaseVacuum()` | Rebuilds a database made by an older Gluon once, at user load, so it gives the space of deleted mail back to the disk. New databases do this on their own. |
 
 ## The connector

@@ -105,6 +105,12 @@ func (r ReadTracer) GetMailboxDeletedCount(ctx context.Context, mboxID imap.Inte
 	return r.RD.GetMailboxDeletedCount(ctx, mboxID)
 }
 
+func (r ReadTracer) GetMailboxDeletedSize(ctx context.Context, mboxID imap.InternalMailboxID) (int, error) {
+	r.Entry.Tracef("GetMailboxDeletedSize")
+
+	return r.RD.GetMailboxDeletedSize(ctx, mboxID)
+}
+
 func (r ReadTracer) GetMailboxSize(ctx context.Context, mboxID imap.InternalMailboxID) (int, error) {
 	r.Entry.Tracef("GetMailboxSize")
 

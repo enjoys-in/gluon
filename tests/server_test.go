@@ -95,6 +95,7 @@ type serverOptions struct {
 	copyFromReadOnly        bool
 	xlist                   bool
 	compress                bool
+	quotaResources          []string
 	gluonIDHeader           bool
 	featureFlagProvider     unleash.FeatureFlagValueProvider
 }
@@ -417,6 +418,10 @@ func runServer(tb testing.TB, options *serverOptions, tests func(session *testSe
 
 	if options.compress {
 		gluonOptions = append(gluonOptions, gluon.WithCompress())
+	}
+
+	if options.quotaResources != nil {
+		gluonOptions = append(gluonOptions, gluon.WithQuotaResources(options.quotaResources...))
 	}
 
 	if options.gluonIDHeader {

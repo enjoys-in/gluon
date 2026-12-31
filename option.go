@@ -508,3 +508,18 @@ func (withCompress) config(builder *serverBuilder) {
 func WithCompress() Option {
 	return &withCompress{}
 }
+
+type withQuotaResources struct {
+	names []string
+}
+
+func (opt withQuotaResources) config(builder *serverBuilder) {
+	builder.quotaResources = append([]string{}, opt.names...)
+}
+
+// WithQuotaResources sets the quota resources the server advertises as QUOTA=RES-<name> (RFC 9208): the resource
+// names the connector's GetQuota and GetQuotaRoot report. The default is STORAGE. With STORAGE, STATUS answers
+// DELETED-STORAGE; with MESSAGE, DELETED (both are always accepted).
+func WithQuotaResources(names ...string) Option {
+	return &withQuotaResources{names: names}
+}

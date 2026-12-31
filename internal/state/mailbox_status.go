@@ -11,14 +11,16 @@ import (
 )
 
 type MailboxStatus struct {
-	Messages    int
-	Recent      int
-	Unseen      int
-	Deleted     int
-	UIDNext     imap.UID
-	UIDValidity imap.UID
-	Size        int
-	MailboxID   string
+	Messages int
+	Recent   int
+	Unseen   int
+	Deleted  int
+	// DeletedStorage is in units of 1024 octets, like the STORAGE quota resource (RFC 9208).
+	DeletedStorage int
+	UIDNext        imap.UID
+	UIDValidity    imap.UID
+	Size           int
+	MailboxID      string
 
 	HighestModSeq imap.ModSeq
 }
@@ -56,6 +58,9 @@ func (state *State) MailboxStatus(ctx context.Context, name string, attributes [
 
 			case command.StatusAttributeDeleted:
 				status.Deleted, err = client.GetMailboxDeletedCount(ctx, mbox.ID)
+
+			case command.StatusAttributeDeletedStorage:
+				status.DeletedStorage, err = deletedStorage(ctx, client, mbox.ID)
 
 			case command.StatusAttributeUIDNext:
 				status.UIDNext, err = client.GetMailboxUID(ctx, mbox.ID)
@@ -108,6 +113,29 @@ func (m *Mailbox) Status(ctx context.Context, attributes []command.StatusAttribu
 		}
 	}
 
+	if slices.Contains(attributes, command.StatusAttributeDeletedStorage) {
+		deleted := m.snap.getMessagesWithFlag(imap.FlagDeleted)
+
+		if status.DeletedStorage, err = stateDBReadResult(ctx, m.state, func(ctx context.Context, client db.ReadOnly) (int, error) {
+			size := 0
+
+			for _, msg := range deleted {
+				_, n, err := client.GetMessageDateAndSize(ctx, msg.ID.InternalID)
+				if db.IsErrNotFound(err) {
+					continue
+				} else if err != nil {
+					return 0, err
+				}
+
+				size += n
+			}
+
+			return (size + 1023) / 1024, nil
+		}); err != nil {
+			return MailboxStatus{}, err
+		}
+	}
+
 	if slices.Contains(attributes, command.StatusAttributeHighestModSeq) {
 		if status.HighestModSeq, err = m.HighestModSeq(ctx); err != nil {
 			return MailboxStatus{}, err
@@ -115,4 +143,13 @@ func (m *Mailbox) Status(ctx context.Context, attributes []command.StatusAttribu
 	}
 
 	return status, nil
+}
+
+func deletedStorage(ctx context.Context, client db.ReadOnly, mboxID imap.InternalMailboxID) (int, error) {
+	size, err := client.GetMailboxDeletedSize(ctx, mboxID)
+	if err != nil {
+		return 0, err
+	}
+
+	return (size + 1023) / 1024, nil
 }

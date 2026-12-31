@@ -53,6 +53,7 @@ type serverBuilder struct {
 	copyFromReadOnly         bool
 	xlist                    bool
 	compress                 bool
+	quotaResources           []string
 	gluonIDHeader            bool
 	uidValidityGenerator     imap.UIDValidityGenerator
 	panicHandler             async.PanicHandler
@@ -74,6 +75,7 @@ func newBuilder() (*serverBuilder, error) {
 		uidValidityGenerator:     imap.DefaultEpochUIDValidityGenerator(),
 		panicHandler:             async.NoopPanicHandler{},
 		dbCI:                     sqlite3.NewBuilder(),
+		quotaResources:           []string{"STORAGE"},
 		observabilitySender:      nil,
 		connectionRollingCounter: nil,
 	}, nil
@@ -167,6 +169,7 @@ func (builder *serverBuilder) build() (*Server, error) {
 		copyFromReadOnly:         builder.copyFromReadOnly,
 		xlist:                    builder.xlist,
 		compress:                 builder.compress,
+		quotaResources:           builder.quotaResources,
 		uidValidityGenerator:     builder.uidValidityGenerator,
 		panicHandler:             builder.panicHandler,
 		observabilitySender:      builder.observabilitySender,

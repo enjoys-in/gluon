@@ -237,6 +237,37 @@ func (r readOps) GetMailboxSize(ctx context.Context, mboxID imap.InternalMailbox
 	return utils.MapQueryRow[int](ctx, r.qw, query)
 }
 
+// GetMailboxDeletedSize sums the sizes of the messages that have \Deleted.
+func (r readOps) GetMailboxDeletedSize(ctx context.Context, mboxID imap.InternalMailboxID) (int, error) {
+	spellings, err := r.getFlagSpellings(ctx, imap.FlagDeleted)
+	if err != nil {
+		return 0, err
+	}
+
+	where := fmt.Sprintf("`m`.`%v` = TRUE", v1.MailboxMessagesFieldDeleted)
+
+	if len(spellings) > 0 {
+		where += fmt.Sprintf(" OR EXISTS (SELECT 1 FROM `%[1]v` AS f WHERE `f`.`%[2]v` IN (%[3]v) AND `f`.`%[4]v` = `m`.`%[5]v`)",
+			v1.MessageFlagsTableName,
+			v1.MessageFlagsFieldValue,
+			utils.GenSQLIn(len(spellings)),
+			v1.MessageFlagsFieldMessageID,
+			v1.MailboxMessagesFieldMessageID,
+		)
+	}
+
+	query := fmt.Sprintf("SELECT COALESCE(SUM(`s`.`%[1]v`), 0) FROM %[2]v AS m JOIN `%[3]v` AS s ON `s`.`%[4]v` = `m`.`%[5]v` WHERE %[6]v",
+		v1.MessagesFieldSize,
+		v1.MailboxMessageTableName(mboxID),
+		v1.MessagesTableName,
+		v1.MessagesFieldID,
+		v1.MailboxMessagesFieldMessageID,
+		where,
+	)
+
+	return utils.MapQueryRow[int](ctx, r.qw, query, utils.MapSliceToAny(spellings)...)
+}
+
 // getFlagSpellings returns how a flag is spelled in the stored message flags, which are compared ignoring case.
 func (r readOps) getFlagSpellings(ctx context.Context, flag string) ([]string, error) {
 	// Every spelling sorts between the upper case and the lower case one, so only that part of the index is read.
