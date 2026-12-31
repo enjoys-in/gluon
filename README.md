@@ -20,7 +20,7 @@ Always advertised (after login unless noted):
 
 | Area | Capabilities |
 |---|---|
-| Base | `IMAP4rev1` `IDLE` `UNSELECT` `UIDPLUS` `MOVE` `ID` `NAMESPACE` `ENABLE` |
+| Base | `IMAP4rev1` `IMAP4rev2` `IDLE` `UNSELECT` `UIDPLUS` `MOVE` `ID` `NAMESPACE` `ENABLE` |
 | Login | `AUTH=PLAIN` `SASL-IR` `LITERAL+` `STARTTLS` (before login), `UNAUTHENTICATE` |
 | Mailboxes | `CHILDREN` `SPECIAL-USE` `CREATE-SPECIAL-USE` `LIST-EXTENDED` `LIST-STATUS` `STATUS=SIZE` `OBJECTID` |
 | Search and sort | `ESEARCH` `SEARCHRES` `WITHIN` `SORT` `ESORT` `SORT=DISPLAY` `THREAD=REFERENCES` `THREAD=ORDEREDSUBJECT` |
@@ -47,7 +47,16 @@ SubscriptionChange give LIST (with OLDNAME on rename, `\NonExistent` on delete),
 for changes made through SETMETADATA. `AnnotationChange` is refused with `NO [BADEVENT ...]` (no ANNOTATE), and
 `INBOXES` means `PERSONAL`. A client's own changes are not reported.
 
-Not supported: `IMAP4rev2`, `CATENATE`, `URLAUTH`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-METADATA`,
+`IMAP4rev2` (RFC 9051) is advertised next to `IMAP4rev1`, and a session stays IMAP4rev1 until the client sends
+`ENABLE IMAP4rev2`. After that: no `RECENT` responses, no `\Recent` flag and no `UNSEEN` code; SEARCH answers with
+ESEARCH (`RETURN (ALL)` when no RETURN is given); SELECT and EXAMINE add a LIST response for the mailbox and
+`OK [CLOSED]` when they replace a selected one; unsolicited FETCH responses carry the UID; mailbox names are UTF-8
+in both directions (as with `UTF8=ACCEPT`) and a new name has to be in NFC; and a failed command gets the
+RFC 5530 code (`ALREADYEXISTS`, `NONEXISTENT`, `CANNOT`) where one fits. `STATUS DELETED` works in every session.
+The keys and items IMAP4rev2 dropped (`SEARCH RECENT/NEW/OLD`, `STATUS RECENT`, `RFC822*`, `LSUB`, `CHECK`) are
+still accepted.
+
+Not supported: `CATENATE`, `URLAUTH`, `CONTEXT=SEARCH`/`CONTEXT=SORT`, `LIST-METADATA`,
 `SAVELIMIT`, `JMAPACCESS`, SCRAM logins.
 
 ## Server options added by the fork
