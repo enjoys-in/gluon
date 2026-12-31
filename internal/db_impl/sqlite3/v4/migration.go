@@ -44,6 +44,11 @@ func rebuildMailboxMessageTable(ctx context.Context, tx utils.QueryWrapper, mbox
 	table := v1.MailboxMessageTableName(mboxID)
 	old := table + "_v4"
 
+	exists, err := utils.QueryExists(ctx, tx, "SELECT 1 FROM sqlite_master WHERE `type` = 'table' AND `name` = ? LIMIT 1", table)
+	if err != nil || !exists {
+		return err
+	}
+
 	// The next UID comes from the AUTOINCREMENT sequence, which can be above the highest remaining UID: keep it so
 	// no UID is handed out twice.
 	seq, err := utils.MapQueryRow[sql.NullInt64](ctx, tx, "SELECT `seq` FROM sqlite_sequence WHERE `name` = ?", table)
