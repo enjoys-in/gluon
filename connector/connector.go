@@ -9,8 +9,16 @@ import (
 	"github.com/ProtonMail/gluon/imap/command"
 )
 
+// ErrOperationNotAllowed is a refusal on purpose; wrap it to give the client a reason. An APPEND refused with it is
+// not kept in the recovery mailbox.
 var ErrOperationNotAllowed = errors.New("operation not allowed")
+
+// ErrMessageSizeExceedsLimits refuses a message that is too big; an APPEND refused with it is not kept in the
+// recovery mailbox.
 var ErrMessageSizeExceedsLimits = errors.New("message size exceeds limits")
+
+// ErrOverQuota refuses a change that would take the account over its quota ([OVERQUOTA]); an APPEND refused with it is
+// not kept in the recovery mailbox.
 var ErrOverQuota = errors.New("quota exceeded")
 var ErrSpecialUseNotSupported = errors.New("special use not supported")
 

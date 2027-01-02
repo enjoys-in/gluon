@@ -289,11 +289,22 @@ func (m *Mailbox) AppendRegular(ctx context.Context, literal []byte, flags imap.
 
 var ErrKnownRecoveredMessage = errors.New("known recovered message, possible duplication")
 
+// IsRefusedAppend reports whether the connector refused an appended message on purpose: it is too big
+// (connector.ErrMessageSizeExceedsLimits), the account is over its quota (connector.ErrOverQuota) or the connector does
+// not allow it (connector.ErrOperationNotAllowed). Such a message is not kept in the recovery mailbox: the client is
+// told why it was refused, and keeping it would store what the connector just refused (over quota, for instance). A
+// message that fails for any other reason is kept there, so a message the client meant to store is not lost.
+func IsRefusedAppend(err error) bool {
+	return errors.Is(err, connector.ErrMessageSizeExceedsLimits) ||
+		errors.Is(err, connector.ErrOverQuota) ||
+		errors.Is(err, connector.ErrOperationNotAllowed)
+}
+
 func (m *Mailbox) Append(ctx context.Context, literal []byte, flags imap.FlagSet, date time.Time) (imap.UID, error) {
 	uid, err := m.AppendRegular(ctx, literal, flags, date)
 	if err != nil {
-		// Can't store messages that exceed size limits
-		if errors.Is(err, connector.ErrMessageSizeExceedsLimits) {
+		// The connector refused the message on purpose: the client is told why and nothing is kept.
+		if IsRefusedAppend(err) {
 			return uid, err
 		}
 

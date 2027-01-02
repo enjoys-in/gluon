@@ -16,8 +16,9 @@ import (
 // none and Gluon adds them in one transaction, so the mailbox never ends up with only some of them (RFC 3502).
 func (m *Mailbox) AppendAll(ctx context.Context, messages []connector.MessageToCreate) ([]imap.UID, error) {
 	uids, err := m.appendAllRegular(ctx, messages)
-	if err != nil && !errors.Is(err, connector.ErrMessageSizeExceedsLimits) {
-		// Like a single APPEND, the messages that could not be appended are kept in the recovery mailbox.
+	if err != nil && !IsRefusedAppend(err) {
+		// Like a single APPEND, the messages that could not be appended are kept in the recovery mailbox, unless the
+		// connector refused them on purpose.
 		for _, message := range messages {
 			knownMessage, recoverErr := stateDBWriteResult(ctx, m.state, func(ctx context.Context, tx db.Transaction) ([]Update, bool, error) {
 				return m.state.actionCreateRecoveredMessage(ctx, tx, message.Literal, message.Flags, message.Date)

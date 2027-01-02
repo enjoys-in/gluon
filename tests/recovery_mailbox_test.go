@@ -591,3 +591,77 @@ func (sizeExceededAppendConnectorBuilder) New(usernames []string, password []byt
 		Dummy: connector.NewDummy(usernames, password, period, flags, permFlags, attrs),
 	}
 }
+
+func TestRefusedAppendIsNotRecovered(t *testing.T) {
+	for name, refusal := range map[string]error{
+		"over quota":  connector.ErrOverQuota,
+		"not allowed": fmt.Errorf("a label shows mail from your folders: %w", connector.ErrOperationNotAllowed),
+	} {
+		t.Run(name, func(t *testing.T) {
+			options := defaultServerOptions(t, withConnectorBuilder(&refusedAppendConnectorBuilder{err: refusal}))
+
+			runOneToOneTestWithAuth(t, options, func(c *testConnection, _ *testSession) {
+				c.doAppend("INBOX", buildRFC5322TestLiteral("To: 1@pm.me")).expect("NO")
+
+				c.Cb(multiAppend("A001", "INBOX", buildRFC5322TestLiteral("To: 2@pm.me"), buildRFC5322TestLiteral("To: 3@pm.me")))
+				c.Sx(`^A001 NO `)
+
+				// Nothing was kept: the recovery mailbox is still empty, so it is not listed.
+				c.C(`A002 LIST "" *`)
+				c.S(`* LIST (\HasNoChildren \Unmarked) "/" "INBOX"`)
+				c.OK(`A002`)
+
+				c.C(fmt.Sprintf(`A003 STATUS "%v" (MESSAGES)`, ids.GluonRecoveryMailboxName))
+				c.S(fmt.Sprintf(`* STATUS "%v" (MESSAGES 0)`, ids.GluonRecoveryMailboxName))
+				c.OK(`A003`)
+			})
+		})
+	}
+}
+
+func TestOverQuotaAppendKeepsItsResponseCode(t *testing.T) {
+	options := defaultServerOptions(t, withConnectorBuilder(&refusedAppendConnectorBuilder{err: connector.ErrOverQuota}))
+
+	runOneToOneTestWithAuth(t, options, func(c *testConnection, _ *testSession) {
+		literal := buildRFC5322TestLiteral("To: 1@pm.me")
+		c.Cf(`A001 APPEND INBOX {%v+}`, len(literal)).C(literal)
+		c.Sx(`^A001 NO \[OVERQUOTA\]`)
+	})
+}
+
+// refusedAppendConnector refuses every appended message with err.
+type refusedAppendConnector struct {
+	*connector.Dummy
+	err error
+}
+
+func (r *refusedAppendConnector) CreateMessage(
+	_ context.Context,
+	_ connector.IMAPStateWrite,
+	_ imap.MailboxID,
+	_ []byte,
+	_ imap.FlagSet,
+	_ time.Time,
+) (imap.Message, []byte, error) {
+	return imap.Message{}, nil, r.err
+}
+
+func (r *refusedAppendConnector) CreateMessages(
+	_ context.Context,
+	_ connector.IMAPStateWrite,
+	_ imap.MailboxID,
+	_ []connector.MessageToCreate,
+) ([]imap.Message, [][]byte, error) {
+	return nil, nil, r.err
+}
+
+type refusedAppendConnectorBuilder struct {
+	err error
+}
+
+func (b refusedAppendConnectorBuilder) New(usernames []string, password []byte, period time.Duration, flags, permFlags, attrs imap.FlagSet) Connector {
+	return &refusedAppendConnector{
+		Dummy: connector.NewDummy(usernames, password, period, flags, permFlags, attrs),
+		err:   b.err,
+	}
+}
