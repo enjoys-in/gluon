@@ -3,6 +3,7 @@ package backend
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -269,6 +270,9 @@ func (user *user) applyMailboxIDChanged(ctx context.Context, update *imap.Mailbo
 	})
 }
 
+// applyMailboxUpdatedOrCreated creates the mailbox, or gives an existing one the update's name and attributes: a
+// mailbox's special use (and \Noinferiors) can change after it was created, and a database made before the connector
+// gave it one is brought up to date this way.
 func (user *user) applyMailboxUpdatedOrCreated(ctx context.Context, update *imap.MailboxUpdatedOrCreated) error {
 	if err := user.applyMailboxCreated(ctx, imap.NewMailboxCreated(update.Mailbox)); err != nil {
 		return err
@@ -276,7 +280,30 @@ func (user *user) applyMailboxUpdatedOrCreated(ctx context.Context, update *imap
 	if err := user.applyMailboxUpdated(ctx, imap.NewMailboxUpdated(update.Mailbox.ID, update.Mailbox.Name)); err != nil {
 		return err
 	}
-	return nil
+	return user.applyMailboxAttributes(ctx, update.Mailbox.ID, update.Mailbox.Attributes)
+}
+
+// applyMailboxAttributes replaces the attributes of a mailbox when they differ; a missing mailbox is left alone.
+func (user *user) applyMailboxAttributes(ctx context.Context, mboxID imap.MailboxID, attrs imap.FlagSet) error {
+	return user.db.Write(ctx, func(ctx context.Context, tx db.Transaction) error {
+		mbox, err := tx.GetMailboxByRemoteID(ctx, mboxID)
+		if errors.Is(err, db.ErrNotFound) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+
+		current, err := tx.GetMailboxAttributes(ctx, mbox.ID)
+		if err != nil {
+			return err
+		}
+
+		if current.Equals(attrs) {
+			return nil
+		}
+
+		return tx.SetMailboxAttributes(ctx, mbox.ID, attrs)
+	})
 }
 
 // applyMessagesCreated applies a MessagesCreated update.

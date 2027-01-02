@@ -551,6 +551,28 @@ func (w writeOps) SetMailboxSubscribed(ctx context.Context, mboxID imap.Internal
 	return err
 }
 
+func (w writeOps) SetMailboxAttributes(ctx context.Context, mboxID imap.InternalMailboxID, attrs imap.FlagSet) error {
+	deleteQuery := fmt.Sprintf("DELETE FROM %v WHERE `%v` = ?", v1.MailboxAttrsTableName, v1.MailboxAttrsFieldMailboxID)
+
+	if _, err := utils.ExecQuery(ctx, w.qw, deleteQuery, mboxID); err != nil {
+		return err
+	}
+
+	insertQuery := fmt.Sprintf("INSERT INTO %v (`%v`, `%v`) VALUES (?, ?)",
+		v1.MailboxAttrsTableName,
+		v1.MailboxAttrsFieldMailboxID,
+		v1.MailboxAttrsFieldValue,
+	)
+
+	for _, attr := range attrs.ToSliceUnsorted() {
+		if _, err := utils.ExecQuery(ctx, w.qw, insertQuery, mboxID, attr); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (w writeOps) UpdateRemoteMailboxID(ctx context.Context, mboxID imap.InternalMailboxID, remoteID imap.MailboxID) error {
 	query := fmt.Sprintf(
 		"UPDATE %v SET `%v` = ? WHERE `%v` = ?",

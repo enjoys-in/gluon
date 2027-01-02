@@ -29,6 +29,7 @@ type Connector interface {
 	SetLabelsPrefix(string)
 
 	MailboxCreated(imap.Mailbox) error
+	MailboxUpdatedOrCreated(imap.Mailbox) error
 	MailboxDeleted(imap.MailboxID) error
 	SetMailboxVisibility(imap.MailboxID, imap.MailboxVisibility)
 	RenameMailbox(id imap.MailboxID, newName []string) error

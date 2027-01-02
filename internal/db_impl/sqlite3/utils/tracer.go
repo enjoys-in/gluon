@@ -425,6 +425,12 @@ func (w WriteTracer) SetMailboxSubscribed(ctx context.Context, mboxID imap.Inter
 	return w.TX.SetMailboxSubscribed(ctx, mboxID, subscribed)
 }
 
+func (w WriteTracer) SetMailboxAttributes(ctx context.Context, mboxID imap.InternalMailboxID, attrs imap.FlagSet) error {
+	w.Entry.Tracef("SetMailboxAttributes")
+
+	return w.TX.SetMailboxAttributes(ctx, mboxID, attrs)
+}
+
 func (w WriteTracer) UpdateRemoteMailboxID(ctx context.Context, mobxID imap.InternalMailboxID, remoteID imap.MailboxID) error {
 	w.Entry.Tracef("UpdateRemoteMailboxID")
 

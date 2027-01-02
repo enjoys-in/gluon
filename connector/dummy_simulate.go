@@ -47,6 +47,26 @@ func (conn *Dummy) MailboxCreated(mbox imap.Mailbox) error {
 	return nil
 }
 
+// MailboxUpdatedOrCreated creates the mailbox, or gives an existing one the mailbox's name and attributes.
+func (conn *Dummy) MailboxUpdatedOrCreated(mbox imap.Mailbox) error {
+	conn.state.lock.Lock()
+	defer conn.state.lock.Unlock()
+
+	exclusive, err := conn.validateName(mbox.Name)
+	if err != nil {
+		return err
+	}
+
+	conn.state.mailboxes[mbox.ID] = &dummyMailbox{
+		mboxName:  mbox.Name,
+		exclusive: exclusive,
+	}
+
+	conn.pushUpdate(imap.NewMailboxUpdatedOrCreated(mbox))
+
+	return nil
+}
+
 func (conn *Dummy) MailboxDeleted(mboxID imap.MailboxID) error {
 	conn.state.deleteMailbox(mboxID)
 

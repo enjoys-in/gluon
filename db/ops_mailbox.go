@@ -135,6 +135,9 @@ type MailboxWriteOps interface {
 
 	SetMailboxSubscribed(ctx context.Context, mboxID imap.InternalMailboxID, subscribed bool) error
 
+	// SetMailboxAttributes replaces the attributes of a mailbox (its special use, \Noinferiors...).
+	SetMailboxAttributes(ctx context.Context, mboxID imap.InternalMailboxID, attrs imap.FlagSet) error
+
 	UpdateRemoteMailboxID(ctx context.Context, mobxID imap.InternalMailboxID, remoteID imap.MailboxID) error
 
 	SetMailboxUIDValidity(ctx context.Context, mboxID imap.InternalMailboxID, uidValidity imap.UID) error
